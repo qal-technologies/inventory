@@ -3,13 +3,13 @@
  * Provides consistent error responses and logging
  */
 
-import toast from "react-hot-toast";
+import toast from 'react-hot-toast';
 
 export class AppError extends Error {
   constructor(
     public message: string,
     public status: number = 500,
-    public code: string = 'INTERNAL_ERROR'
+    public code: string = 'INTERNAL_ERROR',
   ) {
     super(message);
     this.name = 'AppError';
@@ -54,7 +54,7 @@ export class ConflictError extends AppError {
 export class RateLimitError extends AppError {
   constructor(
     message: string = 'Too many requests',
-    public retryAfter?: number
+    public retryAfter?: number,
   ) {
     super(message, 429, 'RATE_LIMITED');
     this.name = 'RateLimitError';
@@ -74,7 +74,7 @@ export interface ErrorResponse {
  */
 export function formatErrorResponse(
   error: unknown,
-  includeDetails: boolean = false
+  includeDetails: boolean = false,
 ): ErrorResponse {
   if (error instanceof AppError) {
     return {
@@ -108,7 +108,7 @@ export function formatErrorResponse(
  */
 export function logError(
   error: unknown,
-  context: Record<string, any> = {}
+  context: Record<string, any> = {},
 ): void {
   const timestamp = new Date().toISOString();
 
@@ -138,7 +138,7 @@ export function handleFirebaseError(error: any): AppError {
 
   if (error?.code?.includes('permission-denied')) {
     return new AuthorizationError(
-      'Insufficient permissions to perform this operation'
+      'Insufficient permissions to perform this operation',
     );
   }
 
@@ -158,7 +158,11 @@ export function handleFirebaseError(error: any): AppError {
     return new AuthenticationError();
   }
 
-  return new AppError(`Firebase error: ${message}`, 500, error?.code || 'FIREBASE_ERROR');
+  return new AppError(
+    `Firebase error: ${message}`,
+    500,
+    error?.code || 'FIREBASE_ERROR',
+  );
 }
 
 export function toastError(error: unknown, defaultMessage?: string) {

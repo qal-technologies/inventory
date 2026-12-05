@@ -1,47 +1,35 @@
 'use client';
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useSessionStore } from '@/store/sessionStore';
 import { useProducts } from '@/lib/hooks/useProducts';
-import { useProductSearch } from '@/lib/hooks/useProductSearch';
 import ProductCard from '@/components/shared/ProductCard';
 import type { Product } from '@/lib/firebase/converters';
 import SkeletonCard from '@/components/shared/SkeletonCard';
 import { motion } from 'framer-motion';
 import { Search, AlertCircle, MapPin } from 'lucide-react';
 import Link from 'next/link';
+import { useProductSearch } from '@/lib/hooks/useProductSearch';
+import canAccessPage from '@/lib/auth/access';
 
 export default function StaffHomePage() {
-  const { branchId, branchName } = useSessionStore();
+  const { branchId, branchName, user } = useSessionStore();
   const [fullCollection, setFullCollection] = useState<Product[]>([]);
 
   // Search state with debouncing
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-
-  // Handle search debouncing
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearch(search);
-    }, 500); // 500ms debounce
-
-    return () => clearTimeout(timer);
-  }, [search]);
+  const { data: searchedProducts, isFetching: isSearching } = useProductSearch(
+    branchId || undefined,
+    debouncedSearch,
+    !!debouncedSearch.trim(),
+  );
 
   // Fetch all products for the branch with 10-minute update via staleTime/gcTime
   const {
     data: productsData,
     isLoading,
     isFetching,
-    refetch,
-  } = useProducts(branchId || undefined, 5000, undefined, true);
-
-  // Automatic refresh every 10 minutes
-  useEffect(() => {
-    const interval = setInterval(() => {
-      refetch();
-    }, 10 * 60 * 1000);
-    return () => clearInterval(interval);
-  }, [refetch]);
+  } = useProducts(branchId || undefined, 30, undefined, false);
 
   useEffect(() => {
     if (productsData) {
@@ -52,11 +40,20 @@ export default function StaffHomePage() {
   // Reset when branch changes
   useEffect(() => {
     setSearch('');
+    setDebouncedSearch('');
   }, [branchId]);
+
+  useEffect(() => {
+    if (!search.trim() && debouncedSearch) setDebouncedSearch('');
+  }, [search, debouncedSearch]);
 
   // Filter for display (local search over fullCollection)
   const filtered = useMemo(() => {
-    const stocked = fullCollection.filter((p) => p.stock > 0 && p.branchId === branchId);
+    const source =
+      debouncedSearch.trim() ? searchedProducts || [] : fullCollection;
+    const stocked = source.filter(
+      (p) => p.stock > 0 && p.branchId === branchId,
+    );
 
     if (!debouncedSearch.trim()) {
       return stocked.slice(0, 30); // Show top 30
@@ -67,39 +64,54 @@ export default function StaffHomePage() {
       (p) =>
         p.name.toLowerCase().includes(q) ||
         p?.category?.toLowerCase().includes(q) ||
-        p?.description?.toLowerCase().includes(q)
+        p?.description?.toLowerCase().includes(q),
     );
-  }, [fullCollection, debouncedSearch, branchId]);
+  }, [fullCollection, searchedProducts, debouncedSearch, branchId]);
 
-  const showSkeleton = isLoading && filtered.length === 0;
+  const handleSearch = () => {
+    setDebouncedSearch(search);
+  };
+
+  const showSkeleton = (isLoading || isSearching) && filtered.length === 0;
+
+  if (!canAccessPage(user, '/staff/home')) return null;
 
   return (
     <motion.div
-      style={{ padding: '0px 10px 0', position: 'relative' }}
+      className='relative height-[90vh] pb-30 px-3'
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.3 }}>
       {/* Search Bar */}
-      <div
-        className='search-wrap'
-        style={{
-          marginBottom: 16,
-          position: 'sticky',
-          top: 10,
-          zIndex: 999,
-        }}>
-        <Search
-          size={18}
-          color='var(--text-light)'
-        />
-        <input
-          placeholder='Search products by name, category, or description...'
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-          }}
-          aria-label='Search products'
-        />
+      <div className='sm:place-self-center flex sticky top-2 gap-1 items-center justify-center w-full z-90 mb-6'>
+        <div className='search-wrap min-w-0'>
+          <Search
+            size={18}
+            color='var(--text-light)'
+          />
+          <input
+            placeholder='Search products...'
+            type='search'
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+            }}
+            aria-label='Search products'
+          />
+        </div>
+        {search.trim() && (
+          <motion.button
+            onClick={handleSearch}
+            initial={{ opacity: 0, scale: 0.5 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.5 }}
+            className='btn btn-primary w-13 h-10 p-1'>
+            <Search
+              size={18}
+              color='white'
+            />
+          </motion.button>
+        )}
       </div>
 
       {/* Loading Skeleton */}
@@ -153,14 +165,7 @@ export default function StaffHomePage() {
           </div>
           <Link href='/staff/select-branch'>
             <button
-              className='btn-primary'
-              style={{
-                width: 'auto',
-                padding: '10px',
-                paddingInline: '20px',
-                border: 'none',
-                borderRadius: '18px',
-              }}>
+              className='btn btn-primary h-10 px-8 border-none rounded-xl'>
               Select Branch
             </button>
           </Link>
@@ -180,13 +185,19 @@ export default function StaffHomePage() {
             display: 'grid',
             placeContent: 'center',
           }}>
-          <p style={{ fontSize: '2rem', marginBottom: 8 }}>🛍️</p>
+          <motion.p
+            initial={{ opacity: 0, scale: 0.5, y: 5 }}
+            exit={{ opacity: 0, scale: 0.5, y: 5 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            style={{ fontSize: '6rem', marginBottom: 2 }}>
+            🛍️
+          </motion.p>
           <p>
-            {search ?
-              `No products match "${search}"`
+            {debouncedSearch ?
+              `No products match "${debouncedSearch}"`
             : 'No products found at this branch'}
           </p>
-          {search && fullCollection.length > 0 && (
+          {debouncedSearch && fullCollection.length > 0 && (
             <p
               style={{
                 fontSize: '0.85rem',
@@ -200,7 +211,8 @@ export default function StaffHomePage() {
       : <div className='products-grid'>
           {filtered.map((product, i) => (
             <ProductCard
-              key={product.id}
+              viewOnly={user?.access === 'staff-view'}
+              key={product.id + i}
               product={product}
               index={i}
             />
@@ -215,15 +227,20 @@ export default function StaffHomePage() {
           animate={{ opacity: 1 }}
           style={{
             marginTop: 24,
-            padding: '16px',
-            borderRadius: '8px',
-            backgroundColor: 'rgba(255, 193, 7, 0.1)',
-            border: '1px solid rgba(255, 193, 7, 0.3)',
+            position: 'absolute',
+            bottom: '15%',
+            padding: '12px',
+            borderRadius: '18px',
+            backgroundColor: 'rgba(255, 193, 7, 0.05)',
+            border: '1px solid rgba(255, 193, 7, 0.1)',
             color: 'var(--text-light)',
             fontSize: '0.9rem',
             display: 'flex',
             gap: '12px',
             alignItems: 'flex-start',
+            width: '95%',
+            maxWidth: '500px',
+            placeSelf: 'center',
           }}>
           <AlertCircle
             size={20}
@@ -231,7 +248,13 @@ export default function StaffHomePage() {
           />
           <div>
             <strong>No products found</strong>
-            <p style={{ marginTop: '4px', opacity: 0.8 }}>
+            <p
+              style={{
+                marginTop: '4px',
+                opacity: 0.9,
+                fontSize: '0.85rem',
+                lineHeight: '1.2rem',
+              }}>
               This branch has no products in inventory yet or they might be out
               of stock. Contact your administrator to add products or update
               stock.

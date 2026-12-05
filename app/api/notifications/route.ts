@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebase/admin';
-import { getSession } from '@/lib/auth/session';
+import { getSession, getBranchSession, hasAdminAccess, hasPermission } from '@/lib/auth/session';
 import { triggerAdminPush } from '@/lib/push/triggerPush';
 
 export async function GET(req: NextRequest) {
@@ -8,10 +8,15 @@ export async function GET(req: NextRequest) {
     const session = await getSession();
     if (!session)
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!hasPermission(session,'notifications') && !hasPermission(session,'inventory') && !hasPermission(session,'sales')) return NextResponse.json({error:'Notification access denied'}, {status:403});
 
     const { searchParams } = new URL(req.url);
-    const branchId = searchParams.get('branchId');
-    const limitCount = parseInt(searchParams.get('limit') || '20');
+    const requestedBranch = searchParams.get('branchId');
+    const branchSession = await getBranchSession(session.uid);
+    if (!hasAdminAccess(session) && !branchSession) return NextResponse.json({ error: 'Branch selection required' }, { status: 403 });
+    const branchId = hasAdminAccess(session) ? requestedBranch : branchSession!.branchId;
+    if (!hasAdminAccess(session) && requestedBranch && requestedBranch !== branchId) return NextResponse.json({ error: 'Branch access denied' }, { status: 403 });
+    const limitCount = Math.max(1, Math.min(30, Number(searchParams.get('limit') || 20)));
     const lastId = searchParams.get('lastId');
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -73,7 +78,7 @@ export async function GET(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   try {
     const session = await getSession();
-    if (!session || session.role !== 'admin') {
+    if (!hasAdminAccess(session) || !hasPermission(session,'notifications')) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
@@ -98,7 +103,7 @@ export async function PATCH(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const session = await getSession();
-    if (!session || session.role !== 'admin') {
+    if (!hasAdminAccess(session) || !hasPermission(session,'notifications')) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
@@ -163,7 +168,7 @@ export async function POST(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   const session = await getSession();
-  if (!session || session.role !== 'admin')
+  if (!hasAdminAccess(session) || !hasPermission(session,'notifications'))
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
   const { id } = await req.json();

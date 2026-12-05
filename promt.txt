@@ -1,0 +1,316 @@
+1. I added a config file, handling almost all customization in the website, Sync new and old components, functions, interface, algorithm and logic to listen and adhere to the config in all their action and implementations. 
+Look at all added and available config type and actually implement where necessary in the entire codebase; be it funciton, ui, fetch, api, anything. 
+Look at the config structure and make it better and properly optimized, The goal is turning this very repo into a git template in my account and any inventory project i have next, i just use this template, and just edit the config.
+So all colors, fixed names, checks, some ui implementation should all depend on the config for easy change per new client.
+2. IN adding of new inventory/product, add a functionality that can be configured by the config file, that enables the admin to set product and stock for many branches at a time. Handle adding inputs for stocks and restock for each of these branching, and update each of them efficiently and make sure it returns and filters for each branch and work as it should too.
+3. I am using a 2 database structuree for this very project. Firebase for mostly writing and anything with few fetches so the website can sustain many branches at same time without maxes firevase reads/writes and supabase storage. The target is upto 8 branches.
+===> Firebase for things like sales and few other things that wouldnt run up reads/write per day per branch.
+===> Supabase for products and branch data (since it is barely fetched) and other things that require frequent fetching (since supabase foesnt have a read/write limit).
+This structure shoild be basic and enforced to work properly and in sync with each other.
+Authentication should be handled by supabase because of the app_/user_ metadata feature, could be handle for establishing roles and access and id used to create user in firebase.
+
+Apart from seperate db to maintain storage bandwidth, loop avoidance, best fetch practices, logic codes, best project implementations and many more best cues should be used and implemented.
+1. Do not fetch anything that is not neeeded.
+2. Try as much as possible to pinpoint the exact document or data you target to minimize doc reads to get an exact ping of it.
+3. Use api and serverside implementation for most things, and always add limits to almost all fetches to make sure we do not exceed.
+4. Tighten up secuirty for api and page access.
+
+==> For product: It is saved in the supabase, and listeners should listen for changes in the product data and if any updates the staff/admin data.
+===> During sales the api should check for the exact refreshed and listened product data, to make sure the sales doesnt approve for a product that is out of stock.
+
+Limit and scope data to branches and roles.
+Each branch can only access their own data and information and each fetches should limiteed and enforced to be scoped to only that branch alone.
+Each access/role given to any user should be streamed and checked/enforced to make sure one cannot access what they do not have access to.
+
+Make a serverside source of truth for certain thing to  make sure integrity is paramount.
+Look into that access well, and make sure to conditilonally display what is necessary, when necessary.
+and implement access denial too serverside (api) and frontend too (ceientside).
+So even bots and crawlers and agents that access some pages where privcy is necessary.
+
+Still use the single stats calculation f0r sales calculatio, so documents doesnt needs to be scanned all to create stats everytime page loads.
+After a successful check and sales is approved and passed, then the api calculates and updates stats, for monthly, branches, and other things that needs stats.
+
+Make sure to follow routes, procedures and logic pattern that avoids document scan just for sumple tasks.
+
+Search UI and implementations:
+1. All searches shkkuldnt be on keytype, they must wait and a button is clicked, and then the search returns
+2. Each search should narrow everything down to the exact data/content/product/sales or anything that needs to be searched. On key searches runs the db write/reads on debt.
+Make sure each seacrch is efficient and pinpoints the exact thing needed if available.
+
+sales and inventory from the two db should still be limiteed to 30 (for firebase), and more for data in supabase (because no read/write limit).
+
+All filtering for branch, month and other filters should be perfected and good.
+
+The product listener should update the product cache too after every deduction during a sale, this is to make sure the stock qauntity, pricing and other things are same and exact.
+For listeners; Do not reload the entire page or all the product card just for an uodate, rather change the only data that was changed, good??
+
+Mkae Authentication, and verification work seemlessly between firebase and supabase, so data doesnt get leaked or accessed without Authentication and role distinction.
+Branches, access, roles, are all scoped.
+
+Try to detect access, roles and Authentication at login and visibility change, this is necessary so once access is removed it reflects.
+
+In the admin section should have a section where the admin can see every account created and all access given and they have, and can actually edit, or delete them.
+always add an exception of all access to the role developer.
+Do not show the developer role in the frontend (both oncreation, or onedit ).
+Without me having access as the developer, i wouldnt be able to edit, inspect, and audit the website. So my access should be a default.
+
+Do not keep fetching all the user access list until the accessmodal or section is opened. This is to avoid db calls without it being used.
+
+Remeber, admin alone with the full access can only see, edit or delete access list.
+They can edit emails, password of branches, staffs, admins.
+
+===> Cleanup:::::
+Create a cron function that optionally (depending on the config) cleanup data (sales mostly) from months ago (or some certain month old - depending on the config).
+Add a button in the dmin panel too (if config for it is on), so they can optionally click and clear data, depending on the selected duration (a ui for slecting the month duration : 2, 3, 4, 5).
+Make the api adapt to the actual duration past and clean it up to save space dor te database.
+
+Make a color implemetation using the configured colors for the adequate places.
+use the css property where necessary.
+
+Look into all the configs and implement them into the codebase where necessary.
+
+Add a config that can design the staff section too using aside (like the admin), for the staff too. Make it optionally and settable using config.
+
+Find a way to make sure this thing and codebase is a very good template, without actually making this loose its ui and functions. Make sure it works andf evcerything is still good when pushed to the vercel host.
+
+Tighten security and storage access and implementations to the databse.
+
+
+Now create a migrate page, that can be accessed only locally (env.local), for security reasons and so i the developer can only access it (still needs to be logged in and authenticated as a developer role);
+The page would help in migrating data in firebase (coz some data is already in firebase, and supabase is new ), so the plan is to create an api and function, that fetches the products, and other data that is meant for supabase, gets them, itemize them properly for supabase table, and push to supabase, if the migration is successful (depending on if the limit of 30 per migration is all reached and nothing remains), after each successful limit push and save, range the actual data migrated and delete from firebase to save space.
+
+Show migrate(collection name - product, sales, branch data, user data, stats), each selection maps to an actual collecrion name for that migration type.
+
+the migration shows a feedback, checks the first 30, shows a frontend ui for each migration, showing first 30 migrating.... if completed, show a new feedback of deleting the migrated data...
+and then initiate a new fetch, if any returns, show another migrating data.... and after migration, show deleting too, and fecth continues, till the fetch returns nothing, and the feedback shows a migration complete foe the (collection).
+
+Make sure the migration is effciient anf no data is corrupted or changed in a way it is not functional anymore.
+Create a rls and sql initiation for me to run on the sql editor, so it creates the table and relevant rls policies and functions for each.
+
+Make the migration utilize local gpu and computing when necessary, to avoid overload.
+Make sure each delete, addition and removal are done with perfection, and are typed and not effected badly.
+
+This migration page should be secure and hard to access. and should habnle migration properly.
+And the allowMigration must be true to even be able to see the page, even as a developer. and the Db2Use sould be more than 1 to even migrate.
+
+Under cleanup; Create an api that cleans products that has been out of stock for the said duration (monthly a month and above). 
+Check and update out of stock time and tag during a sale (if the exact consumes all stock), and when the product is being updated or created. 
+
+If the monthly cron function runs it checks the out of stock time and tag and check if up to a month or the specified duration in config and cleanup.
+This should effective and with no errors.
+and never remove a stocked product or produt not due for cleanup.
+
+
+======> IMPORTANT:::::::
+Make the coedbase and elements compartible with tailwind, to help in easy stylin and media queres.
+
+Some of the above requests has been started, implemented a bit or not doen at all, so check it respectively and modify, perfect, audit and make everyhitng better and sound.
+
+
+
+
+
+
+
+:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+continuation:======>>>>>>>>>>>>>>>
+Is that all?
+
+Look into the tailwind i asked?
+try to reduce the use of hardcoded style={{}} and convert the ones that you could to classes respective to tailwind's. Do not convert if convertion would deform the function or logic used with it in style.
+
+and make sure that once the debounced search string is cleared the lists return to the initial format and not get stucked in the searched list.
+
+Is there a way to make the products with same name and id (created by selecting multibranch during creation), be summed into one while displaying for inventory and handling sales, the branches can only remove from their branch stock but since it same product, no need creating a seperate row for it again, just for only stock difference?
+
+So the product created with multibranch, shows the list of all branches it is connected to (in the admin inventory list), and joined with , (Calabar, Ucl) under branch. During edit, and multibranch is enabled and the product has a multibranch, you can select more branches or deselect branch to make changes or edit to the selected branch data alone.
+Can you mnagae this flwo and data during sales?
+so sales deduct for only the branch data in that product and do not access or touch the other data?
+If the product is being deleted, it asks deelte for which branch? and delete the branch that is selected (it actually just remove that branch data from the product table or doc and keep the other, and if both is cleared, it clears the product itself), same applicable to cron functions.
+
+Note that restock point cannot be more than the actual stock point.
+
+If an account, email or user is linked to a branchId, once detected and the id is valid?
+No need to show the select branch anymore, just straght up.
+Rules: Make sure the email and password has a certified authentication, and then check the branchId linked, if any, run the branch fetch and use authenticated tag to compensate for the key absence, and once verified, go to the staff home and skip selecting, else sjhow select branch if role is staff.
+
+Using fetch to update supabase good?
+why not use adminsdk?
+Add any lib, package needed with the right version to package.json and not use unsafe alternatives.
+
+In the user editing of access and info, make sure that the pages are well protected and locked, and the enabling, disabling and editing all works well.
+Same for creation too...
+
+I also noticed that the access rule is only applied to the tabs and not the pages themselves, meaning that once logged, the person can manually search the page and get to it even without having access
+I added few onpage check and reroutes, make it paramout and add limit to api and other fetches too.
+
+Security must be tight.
+
+
+
+
+
+
+
+::::::::::::::::::::::::::::::>>>>>>>>>>>>>>>>>>>
+Continue and do not srop until finished.
+
+the new localstorage for mock doesnt implement clearing them when logout from the local storage.
+and look into why logged as an admin, i cannot access the staff section.
+
+the tailwind issue is massive, most tailwind configurations you are supposed to do for easy and effective styling wasnt done, fix it.
+
+Add few features:
+A way to disable branches in the branch edit section, so branches that are in issue can be disabled and enabled back later. link to the selecting branch too, so it detects disabled branches and stops access.
+
+Check for the product rt listener in the staff home, and make sure it is managed only when product is mmigrated to supabse in a two db interface. and make it cached till any changes.
+
+make sure sales logic and algorithm flow is in line with the system or site archetecture and it manages everything well, incudings, product checks, manipulation, deduction, stats and all things that happens during sales. this is important due to the new changes and logic and sales is paramount.
+
+Since we are no more using a group id to link products rather we use the branchId to get the data and any multibranches for a asingle product. so replace the mock and logic, to use the seperate branchId as a string or get tjhe id from the array of objects, like id, stock, restock (for multibranch), before using any stock, or data shared by multibranched products, first check if the product is multibranched, by cjecking if the branchId data is an array, then you can check the length of the branches, then use the index of the requesting branch id to fetch and get stock, restock, outofstock and other data, in accordance to the index of the branch in the branchId array, meaning a branch with index 1 would have its stock in the stock[1] and it gets the data for other things too, meaning these possible different data of a product could be a single data or an array, single data like name, description, and multibranchable data like: stock, restock, outofstock can be index and use the index method.
+Smartly detect when a multibranched product is trying to edit a single data info like name or description and selecting not all branches in the multibranch, if all multibranch is not selected during this edit, inform them that single data like these in a multibtanch is shared accross all linmked branches and they would have to remove the branch  here and crate a new one for the branch the change is for.
+Add a way to delete stock data liek stock and restock from the editing section, and confirm that clearing the data clears all data for that branch is not reversible.
+then make the product fetching not see the product anymore, because in the api backend clear all info of that branch linked to the product even the client inviisble outofstock and outofstockat too.
+
+Look into these logics and make sure they colerates and works actually without breaking anything previously or new or making new errors from nowhere.
+
+Work on finalization too, add more mock sales and products and add more branch a little.
+This is so displaying the mock as example or template it doesnt look undone and empty.
+
+now mock cannot actually follow trough till final purchase for a test.
+
+Since the rt listener always updates the peroduct cache, use the updated cache during checking proceed in cart, this is to avoid fetching same  listener updated product on every single sale, using up reads/writes and egress for supabase. or you dont think this is the best way??
+No mock alternative for proceeding and processing cart.
+
+for fetching branch data fr simple things like for payment or other small data within a branch, do not use the fetch for all branches, create an alternative that fetches down to the branch id of the requesting data, so we dont waste reads to scan docs when we can pinpoint the exact onr wwe need.
+
+
+
+
+:::::::::::::::::::>>>>>>>>>>>>>
+In the migration page, why not create a button to sum the stats for that entire site and db?
+This avoid mistakenly run stats everytim a sale is trigging to be done, so once stats is recalculated correctly, for months, branch, and general and done well, we can not have to deal with scanning docs again (to avoid consuming bandwidths and egress).
+
+Look more to make sure the branch id and product id are very well linked and compartiible with the new multibranch logic, make sure of that very much, coz one error, product may be deleted, mismanaged or sales fail or miscalculate.
+
+I do not like the overuse of ids branchProductId, productid, id, find a way to use a single one, to make sure evrything works evrywhere and we can remember the actual one,
+Instead of create new params that does same thing and filling up space, just use one and make all other logic adapt to it, so the old sales, products and data still works with the new one.
+
+Why are we still using the inline methods for supabase when we already have the lib/package?
+Isnt it going to be rejected or cause confusion or errors?
+Look into it too, use the one that's best.
+
+Staff can access nonPrimary products but can never see or return the stock data of other branches in the branchstock. They can only manipulate the data of their branch and cleanoff the other branch data from the backend before sending to the ui.
+
+There's no ui to delete specific or selected branch product data on the admin page.
+The deleting doesnt work front the frontend or havent been linked properly to work and actually delete the branch.
+Remeber to make it work for mock too, as tsting.
+
+:::::::::::::::::::>>>>>>>>>>>>>
+New feature rollout:
+1. Handle refunds and tracking a payment a particular sale and if issues arise, can mark from the admin with sales and full access as a refunded sale. This is to help arrange sales that were refunded and returned.
+2. Staff Worker assignment and handling: create, manage (show them in editing access if any worker is present), and deleting them. 
+Here is the flow for workers and staff from now:
+If the config says the brand has workers, after the selection of branch show the worker login section, where their added name is shown and they have to put in their passKey to allow into the interface, 
+now each session for a brand that has worker must check for a worker id before processing any sale.
+
+Then in the sale section must handle that id to find the name of the worker who accepted the sale and transaction.
+
+Make all these link with each other properly, new features and old features alike, no one makes the other not to work or introduce errors.
+
+Make the staff profile allow relinking a new worker (depending) and redirect back to the worker page to login.
+Make dure that the worker page shows only if a branch is chosen, then use the branch id to get the branch worker details.
+
+Workers can be paused and just like branches show them as inactive and disabled in the options when showinf them.
+Each branch should have the worker details in itss doc to make sure we dont create new rolls or doc for just users and use up space, and so once a branch data is fetch after a branch selection and verification.
+
+Look into it well and enough tht nothing misses, and all implementations are good.
+
+Run another check and sweep.
+
+
+
+=================>>>>>>>>>>>>>>
+
+WHY ARE YOU LIKE THIS??
+
+WHY ADD WORKER AS TAB WHERE I EXPLICITLY ASKED THAT IT GOES IN THE /cREATE PAGE?
+I HAVE ALREADY ADDED TO CREATE, SEARCH THE CODEBASE BEFORE EXECUTING ANYTHING AND MAKE SURE WHAT YOU DO DOESNT BREAK ANYTHING!!!!
+READ COMMENTS I DROPPED AT PLACES TOO, SO YOU GET A HINT OF WHAT IT IS FOR AND WHAT IS HAPPENING.
+
+DID YOU STOP BECAUSE EVRYTHING HAS BEEN DONE?
+NO, LOOK THE CJECKLIST AGAIN AND MAKE SURE THEY ARE ALL COMPLETED.
+
+CAN YOU MAKE A REFUND DEDUCT OR RUN A DEDUCTION ON THE STATS AND ADJUST PRODUCT STOCK AND DATA?
+THAT WOULD BE NICE.
+
+LOOK AT THAT CHECKLIST AGAIN,  MAKE SURE EVRYTHING HAS BEEN DONE, AND BEEN MADE UPTOO DATE.
+
+REDUNDANT USE OF THE ID FOR PRODUCTS AND STOCKS ARE STILL IN USE, STREAM AND LINK EVERYTHING TO USE A SINGLE id TYPE FOR PRODUCT ID EVEN INSIDE BRANCHESTOCK.
+NOTE, PRODUCTS WITH MULTIBRANCH DOESNT NEED ANOTHER PRODUCT ID INSIDE THE BRANCHSTOCK ARRAY, YOU JUST NEED THE ID OF THE PRODUCT ITSELF, AND THEN CHECK IF IT IS MULTIBRANCHED, IF YES, JUST GET THE ID OF THE REQUESTING BRANCH AND FILTER THE BRANCHSTOCK TO GET THE EXACT ONE FOR THAT BRANCH AND RETURN ONLY THE DATA FOR THE REQUESTED STAFF BRANCH, AND NEVER DATA OF ALL OTHER BRANCH STOCK.
+
+SAME FOR LIST MULTIBRANCH PRODUCTS, YOU CAN PUSH THE BRANCH IDS FOR ALL LINKED BRANCHES INTO THE branchIds PROPERTY AND USE THE IDS TO GET A BRANCH NAME.
+DO NOT ADD REDUNDANT TYPES AND PARAMS WHEN THE ONES THERE CAN DO THEM ALREADY.
+DO NOT WASTE SPACE, OR ADD UP WRITES AND READ OR EGRESS/BANDWIDTH JUST FOR THINGS THAT CAN EASILY BE DONE.
+
+MAKE CART DATA SESSION STORRE AND NOT LOCAL, SO OLD UNFINISHED SA;E DOESNT ADD TO THE SALE OF A FRESH DAY.
+
+FOR REFUND: YOU DID NOT MAKE AN ALTERNATIVE FUNCTION INCASE STATS ARE IN SUPABASE.
+
+THINGS TO LOOK AR:
+1. FIND A WAY THE WHOLE SITE SHARES THE SAME DATA FOR BRANCH AND LOGIN SESSIONS AS NOW IT RELIES ON MANY DIFFERENT SOURCES (SESSION STORAGE AND CACHE).
+2. THE WROKERID SHOULD BE SHARED AND ADDED TO THE CURRENT SESSION IF THE CONFIG TOGGLE IS TRUE, AND ALWAYS CHECK WORKER PRESENCE BEFORE THE ACCEPTING OF THE TRANSFER IS TRIGGERED, BECAUSE IF THE CHECK HAPPENS ONLY DURING THE API TRIGGER, THE CURRENT PERSON ALREADY HAS THE MONEY, SO CHECK WORKER BEFORE ACCEPTING THE AMOUNT OR PROCEEDING THE SALE.
+
+A WORKER CREATION SHOULD CHECK THE WORKER TYPES AND MAKE THEM SYNC AND WORK WITH THE CODEBASE ADN CREATION, USE ID TO TRACK WORKERS SO EVEN A NAME CHANGE WOULD CAUSE ISSUE OF IDENTIFICATION, SO REMOVE ALL NAME USE AND USE ID INSTEAD FOR BETTER REACH.
+CREATE A getWorker, HELPER LIKE THE ONE FOR BRANCHNAME, SO WE CAN SCAN THE CURRENT BRANCH AND GET THE WORKER WITH THEIR ID, SO ECEN A NAME EDIT OR CHANGE WE CAN STILL TRACK THE USER.
+
+WE WOULD GRADUALY ADD A SECTION FOR ADDING WORKER PROFILE, LIKE NAME, ADDRESS, IMAGE, POSITION AND MANY OTHER IDENTIFICATIONS 
+ADD THE WORKERS TO THE /user PAGE LISTS OF USERS, SO ADMIN CAN EDIT THEM THERE TOO EASILY THAT CREATING A SEPERATE PAGE FOR THEM TOO.
+MAKE THEIR EDIT AFFECT OR BE RELATED TO THEIR TYPES (POSITION, NAME, PASSKEY, AND OTHER DATA SPECIFIC TO WORKERS).
+
+ADD SUBTLE ANIMATIONS TO SOME UI: ADDITION, REMOVAL, MOVEMENT, RESIZING AND ANY OTHER CHANGES, TO MAKE THE WEBSITE LOOK ALIVE AND RESPONSIVE.
+
+LOOOK MORE INTO SCOPING, SECURITY AND RELIABILITY, ESPECIALLY ON THE DATABASE AND SALES LEVEL, MAKE EVERYTHING WORK.
+
+THE STATS SHOULD WORK TOO, AND WELL.
+
+FIND A WAY TO MAKE IT CONDITIONALLY A WEBAPP(INSTALLABLE), ADD ALL NECESSARY FILES INTO THE CONFIG FOLDER AND NOT IN THE PUBLIC YET, SO SINCE THIS IS A TEMPLATE, OMCE TJHE CLIENT WANTS IT INSTALLABLE, I CAN JUST COPY THE MANIFEST AND WEBAPP FIES AND CNFIF TO PUBLIC, SO IT WOULD NOW WORK.
+IS THERE A WAY TO GET THE MANIFEST DATA DIRECT FROM OUR CONFIG FILE?  SO THE MANIFEST WOULD AUTO BE LINKED TO THE CAHNGES IN THE CONFIG? IF NOT POSSIBLE LET IT BE, ILL ADD THEM MYSELF WHEN THEY AGREE FOR A WEBAPP.
+
+IN THE ROUTES I ADDED A LITTLE LOGIC ON CREATION, EDITING AND LISTING OF WORKERS, HANDLE IT WELL, BUT HANDLE THE WORKER IN THE IF CONDITIONS FIRST, SO WE ARE SURE THE REST OF THE ACTION HAPPENS ONLY IF forWorker IS FALSE.
+
+
++++++++++++++++++++++>>>>>>>>>>>>>>>>>>>===============>>>>>>>>>>>>>>>>>>>
+no the product shouldnt create new rows and take up the db space if they are created in group or same.
+They should have same row, but an array for branch ids, and saving each bracnh data like stocks, restorck and other data into these arrays.
+The goal is to create an algorithm and logical, that seemlessly removes, add and update, and delete data from each branch id array without affecting the other.
+
+This array is used to display the multibranch groups in th einventory. The goal is less db space, for product data that is mostly identical and maybe only stocks and restocks are different. so find a way to use one row for same product's and generate different id (per the branch array) this is necessary to track the product id linked to the branch to manipulate. 
+Just find a way to make it better.
+
+
+I notice that some stylings especially colors are not functional anymore.
+some elements are not visible because of no colors.
+turning the tailwind import in the css, spioils some stylings and make the margin,padding 0 to make alot of things not work, even the p-, m- from className doesnt evcen work.
+
+Just fix it and make it work too.
+
+Then make sure that the stats initialization works too
+
+the mock stock for all branches had no description and quantity, and they dont allow actually attempting a mock sales and all that.
+Fix it.
+
+icons deform so well and do not retain the colors,
+fix it to accept text-white(colors) and bg-, and p- border-, it doesnt accept colors and icons, buttons and some texts remain hidden due to this lack of color.
+Find a way to fix it.
+
+
+==>
+make branchId optional for product types, and anytime a product id is about to be used or fetched or checked, first check if the branchStock exists (that mean it is multibranched), then use them to check for the branchId requesting for hee product data and return only that branch data in the stocks array.
+Make sure sales, stats and every other things inclusing clientside and serverside api and fetches adapts to everything, new or old we have creare or made better.
+
+Make everything work, mock or live fetch, do all checks, security and backlogs and restrictions,
+Just like i did with still disabling some buttons that may be conditionally rendered with the condition so even if someone finds a way to make it visible or access it, the condition not met makes it disabled.
+
+Look into these all round, Let's finalize.
+Adios.....

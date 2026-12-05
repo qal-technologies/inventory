@@ -2,6 +2,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { searchCache } from '@/lib/cache/searchCache';
 import type { Product } from '@/lib/firebase/converters';
+import { siteConfig } from '@/lib/site-config';
+import { mockProducts } from '@/lib/services/mock-store';
 
 /**
  * Server-side search hook for products
@@ -22,6 +24,10 @@ export function useProductSearch(
   return useQuery({
     queryKey: ['product-search', branchId, searchQuery],
     queryFn: async () => {
+      if (siteConfig.useMock) {
+        const needle = searchQuery.trim().toLowerCase();
+        return mockProducts(branchId).filter(p => `${p.name} ${p.category || ''} ${p.description || ''}`.toLowerCase().includes(needle)).slice(0, 30) as Product[];
+      }
       // Check cache first
       const cached = searchCache.get(cacheKey);
       if (cached) {

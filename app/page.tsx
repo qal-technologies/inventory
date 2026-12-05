@@ -8,6 +8,7 @@ export default function RootPage() {
   const { user, _hasHydrated } = useSessionStore();
 
   useEffect(() => {
+    //a fucntion that first defines the style properties with the config
     if (!_hasHydrated) return;
     if (!user) {
       router.replace('/login');

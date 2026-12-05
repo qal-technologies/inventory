@@ -1,5 +1,4 @@
 // public/sw.js — Service Worker for Web Push Notifications
-// This file must be at the root of the public dir so it can be registered at scope "/"
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -20,11 +19,11 @@ self.addEventListener('push', (event) => {
   const title = data.title || 'Inventory Alert';
   const options = {
     body: data.body || '',
-    icon: data.icon || '/favicon.png',
-    badge: data.badge || '/favicon.png',
+    icon: data.icon || '/images/logo.png',
+    badge: data.badge || '/images/logo.png',
     tag: data.tag || 'inventory-notification',
     data: { url: data.url || '/admin/notifications' },
-    vibrate: [200, 100, 200],
+    vibrate: [ 200, 100, 200 ],
     requireInteraction: false,
   };
 

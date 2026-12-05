@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebase/admin';
+import { getSession, getBranchSession, hasAdminAccess, hasPermission } from '@/lib/auth/session';
 
 /**
  * GET /api/sales/months
@@ -8,8 +9,15 @@ import { adminDb } from '@/lib/firebase/admin';
  */
 export async function GET(req: NextRequest) {
   try {
+    const session = await getSession();
+    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!hasPermission(session,'sales') && !hasPermission(session,'stats')) return NextResponse.json({error:'Sales access denied'}, {status:403});
     const { searchParams } = new URL(req.url);
-    const branchId = searchParams.get('branchId');
+    const requestedBranch = searchParams.get('branchId');
+    const branchSession = await getBranchSession(session.uid);
+    if (!hasAdminAccess(session) && !branchSession) return NextResponse.json({ error: 'Branch selection required' }, { status: 403 });
+    const branchId = hasAdminAccess(session) ? requestedBranch : branchSession!.branchId;
+    if (!hasAdminAccess(session) && requestedBranch && requestedBranch !== branchId) return NextResponse.json({ error: 'Branch access denied' }, { status: 403 });
 
     // Build query — type as any to avoid firebase-admin type namespace issues
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -19,10 +27,10 @@ export async function GET(req: NextRequest) {
       q = q.where('branchId', '==', branchId);
     }
 
-    // Dynamic month fetching without boundary — cap at 1000 docs to cover many months
+    // Keep this picker query bounded; recent month options cover normal reporting.
     q = q
       .orderBy('createdAt', 'desc')
-      .limit(1000);
+      .limit(30);
 
     const snap = await q.select('createdAt').get();
 

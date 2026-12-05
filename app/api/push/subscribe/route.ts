@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebase/admin';
-import { getSession } from '@/lib/auth/session';
+import { getSession, getBranchSession, hasAdminAccess, hasPermission } from '@/lib/auth/session';
 
 /**
  * POST /api/push/subscribe
@@ -10,7 +10,8 @@ import { getSession } from '@/lib/auth/session';
 export async function POST(req: NextRequest) {
   try {
     const session = await getSession();
-    if (!session || session.role !== 'admin') {
+    const branch = session?.role === 'staff' ? await getBranchSession(session.uid) : null;
+    if (!session || (!hasAdminAccess(session) && !branch) || (hasAdminAccess(session) && !hasPermission(session,'push'))) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
@@ -30,6 +31,7 @@ export async function POST(req: NextRequest) {
       await adminDb.collection('push_subscriptions').add({
         ...subscription,
         userId: session.uid,
+        branchId: branch?.branchId || null,
         role: session.role,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
@@ -38,6 +40,9 @@ export async function POST(req: NextRequest) {
       // Update keys in case they rotated
       await existing.docs[0].ref.update({
         ...subscription,
+        userId: session.uid,
+        role: session.role,
+        branchId: branch?.branchId || null,
         updatedAt: new Date().toISOString(),
       });
     }
@@ -67,6 +72,7 @@ export async function DELETE(req: NextRequest) {
     const snap = await adminDb
       .collection('push_subscriptions')
       .where('endpoint', '==', endpoint)
+      .where('userId', '==', session.uid)
       .get();
 
     const batch = adminDb.batch();

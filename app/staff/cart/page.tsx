@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { useCartStore } from '@/store/cartStore';
 import { useSessionStore } from '@/store/sessionStore';
 import CartItem from '@/components/shared/CartItem';
@@ -10,7 +10,10 @@ import { createSale } from '@/lib/services/sales';
 import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { toastError } from '@/lib/error-handler';
-import { useBranches } from '@/lib/hooks/useBranches';
+import { fetchBranchById } from '@/lib/services/branches';
+import { siteConfig } from '@/lib/site-config';
+import { productCache } from '@/lib/cache/productCache';
+import canAccessPage from '@/lib/auth/access';
 
 export default function StaffCartPage() {
   const {
@@ -25,58 +28,60 @@ export default function StaffCartPage() {
     clearCart,
     hasStockIssues,
   } = useCartStore();
-  const { branchId, branchName } = useSessionStore();
-  const { data: branches } = useBranches();
+  const { branchId, branchName, user, worker } = useSessionStore();
+
   const queryClient = useQueryClient();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  const pendingSaleRef = useRef<{
+    signature: string;
+    requestId: string;
+  } | null>(null);
+
   const [paymentInfo, setPaymentInfo] = useState({
     account: '',
     bank: '',
     name: '',
   });
-  const currency = process.env.NEXT_PUBLIC_CURRENCY_SYMBOL || '₦';
+
+  const currency = siteConfig.branding.currencySymbol || '₦';
 
   const stockIssues = hasStockIssues();
 
   const handleProceed = async () => {
     if (!items.length) return toast.error('Cart is empty');
     if (!branchId) return toast.error('No branch selected');
+    if (siteConfig.branding.hasWorkers && !worker?.id)
+      return toast.error('Select your worker profile before accepting payment');
+    if (stockIssues)
+      return toast.error(
+        'Some items exceed available stock. Please adjust quantities.',
+      );
 
     setLoading(true);
     try {
       // Real-time stock verification from database
-      const stockCheckPromises = items.map(async (item) => {
-        const res = await fetch(`/api/products/${item.product.id}`);
-        if (!res.ok) return { id: item.product.id, name: item.product.name, available: 0 };
-        const p = await res.json();
-        return { id: p.id, name: p.name, available: p.stock };
+      const currentProducts = productCache.get(`products:${branchId}`);
+      const issues = items.filter((item) => {
+        const latest = currentProducts?.find(
+          (product) => product.id === item.product.id,
+        );
+        return item.qty > (latest?.stock ?? item.product.stock);
       });
-
-      const dbStocks = await Promise.all(stockCheckPromises);
-      const issues = items.filter(item => {
-        const dbStock = dbStocks.find(ds => ds.id === item.product.id);
-        return dbStock && item.qty > dbStock.available;
-      });
-
-      if (issues.length > 0) {
-        const names = issues.map(i => i.product.name).join(', ');
-        return toast.error(`Stock changed! Insufficient quantity for: ${names}`);
-      }
+      if (issues.length)
+        return toast.error(
+          `Stock changed! Insufficient quantity for: ${issues.map((i) => i.product.name).join(', ')}`,
+        );
     } catch (err) {
       console.error('Stock verification failed', err);
     } finally {
       setLoading(false);
     }
 
-    if (stockIssues)
-      return toast.error(
-        'Some items exceed available stock. Please adjust quantities.',
-      );
-
     // Fetch payment info for branch
-    if (branches) {
-      const branchDoc = branches.find((b) => b.id === branchId);
+    {
+      const branchDoc = await fetchBranchById(branchId);
       if (branchDoc) {
         setPaymentInfo({
           account: branchDoc.paymentAccount || '',
@@ -92,18 +97,32 @@ export default function StaffCartPage() {
     if (!branchId || !branchName) return;
     setLoading(true);
     try {
-      await createSale({
+      const requestData = {
         items: items.map((i) => ({ productId: i.product.id, qty: i.qty })),
+        branchId,
+        discount,
+        discountType,
+      };
+      const signature = JSON.stringify(requestData);
+      if (
+        !pendingSaleRef.current ||
+        pendingSaleRef.current.signature !== signature
+      )
+        pendingSaleRef.current = { signature, requestId: crypto.randomUUID() };
+      await createSale({
+        items: requestData.items,
         discount,
         discountType,
         branchId: branchId,
         branchName: branchName,
+        requestId: pendingSaleRef.current.requestId,
       });
+      pendingSaleRef.current = null;
       clearCart();
       setCheckoutOpen(false);
       queryClient.invalidateQueries({ queryKey: ['products'] });
       queryClient.invalidateQueries({ queryKey: ['sales'] });
-      /* QUOTA OPTIMIZATION: staff-notifications invalidated removed as feature is deleted */
+
       toast.success('Sale completed! 🎉');
     } catch (err: unknown) {
       toastError(err);
@@ -112,21 +131,26 @@ export default function StaffCartPage() {
     }
   };
 
+  if (!canAccessPage(user, '/staff/cart')) return null;
+
   return (
     <motion.div
       style={{ padding: '16px 16px 0', maxWidth: '100vw' }}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}>
-      <h2 style={{ marginBottom: 14 }}>Your Cart</h2>
+      <h2
+        style={{ marginBottom: 14 }}
+        className='sm:text-center'>
+        Your Cart
+      </h2>
 
       {items.length === 0 ?
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
+          className='flex items-center flex-col text-center text-[var(--text-muted)]'
           style={{
-            textAlign: 'center',
             padding: '60px 20px',
-            color: 'var(--text-muted)',
           }}>
           <ShoppingBag
             size={48}
@@ -134,53 +158,26 @@ export default function StaffCartPage() {
             style={{ marginBottom: 12 }}
           />
           <p>Your cart is empty</p>
-          <p style={{ fontSize: '0.8125rem', marginTop: 4 }}>
+          <p style={{ fontSize: '0.85rem', opacity: 0.8 }}>
             Add products from the home page
           </p>
         </motion.div>
-      : <div
-          style={{
-            display: 'flex',
-            flexDirection: 'row',
-            flexWrap: 'wrap',
-            alignItems: 'flex-start',
-            justifyContent: 'space-around',
-            gap: 15,
-            width: '100%',
-          }}>
+      : <div className='flex flex-row flex-wrap items-start justify-evenly gap-4 w-full'>
           {/* Cart items */}
-          <div
-            style={{
-              background: 'rgba(255,255,255,0.75)',
-              borderRadius: 'var(--radius-xl)',
-              padding: '5px 5px 0px',
-              border: '1px solid var(--border)',
-              width:'100%',
-              maxWidth: '800px',
-              // flex: 1,
-            }}>
+          <div className='p-1 bg-[rgba(255,255,255,0.5)] backdrop-blur-md rounded-xl border border-border w-full max-w-[650px] flex flex-col gap-1'>
             <AnimatePresence mode='popLayout'>
-              {items.map((item) => (
+              {items.map((item, i) => (
                 <CartItem
                   key={item.product.id}
                   item={item}
+                  index={i}
                 />
               ))}
             </AnimatePresence>
           </div>
 
           {/* Summary */}
-          <div
-            style={{
-              background: 'rgba(255,255,255,0.9)',
-              borderRadius: 'var(--radius-xl)',
-              padding: '10px 20px',
-              border: '1px solid var(--border)',
-              marginTop: 16,
-              width:'100%',
-              maxWidth: '450px',
-              // flex: 1,
-            }}>
+          <div className='rounded-xl border border-border p-3 px-6 rounded-xl max-w-[600px] w-full bg-[rgba(255,255,255,0.9)]'>
             {/* Stock warning banner */}
             {stockIssues && (
               <motion.div
@@ -230,6 +227,7 @@ export default function StaffCartPage() {
                   type='number'
                   className='input-base'
                   min='0'
+                  max={discountType === 'flat' ? subtotal() : 100}
                   style={{
                     width: 80,
                     height: 30,
@@ -289,11 +287,12 @@ export default function StaffCartPage() {
                 marginTop: 16,
                 padding: '14px 24px',
                 opacity: stockIssues ? 0.6 : 1,
+                fontSize: '0.85rem',
               }}
               onClick={handleProceed}
               disabled={stockIssues}
               whileTap={{ scale: stockIssues ? 1 : 0.97 }}>
-              {stockIssues ? '⚠️ Fix Stock Issues' : 'Proceed to Checkout'}
+              {stockIssues ? '⚠️ Fix Issues' : 'Proceed'}
             </motion.button>
           </div>
         </div>
@@ -308,6 +307,7 @@ export default function StaffCartPage() {
         paymentAccount={paymentInfo.account}
         paymentBank={paymentInfo.bank}
         paymentAccountName={paymentInfo.name}
+        worker={worker}
       />
     </motion.div>
   );

@@ -5,8 +5,6 @@
  * No Cloud Functions needed - triggers immediately when user is active
  */
 
-import type { Product } from '@/lib/firebase/converters';
-
 interface DedupEntry {
   timestamp: number;
 }
@@ -14,12 +12,6 @@ interface DedupEntry {
 class NotificationDeduplicator {
   private cache = new Map<string, DedupEntry>();
   private readonly WINDOW = 30 * 1000; // 30 second dedup window
-  private cleanupInterval: NodeJS.Timeout | null = null;
-
-  constructor() {
-    // Cleanup expired entries every 60 seconds
-    this.startCleanup();
-  }
 
   /**
    * Check if we should send a notification
@@ -27,6 +19,7 @@ class NotificationDeduplicator {
    */
   shouldNotify(branchId: string, productId: string | undefined, type: string): boolean {
     const key = `${branchId}:${productId || 'all'}:${type}`;
+    this.pruneExpired();
     const entry = this.cache.get(key);
 
     if (!entry) {
@@ -72,33 +65,18 @@ class NotificationDeduplicator {
   /**
    * Start automatic cleanup of expired entries
    */
-  private startCleanup(): void {
-    this.cleanupInterval = setInterval(() => {
-      const now = Date.now();
-      let removed = 0;
-
-      for (const [key, entry] of this.cache.entries()) {
-        if (now - entry.timestamp > this.WINDOW) {
-          this.cache.delete(key);
-          removed++;
-        }
-      }
-
-      if (removed > 0) {
-        console.log('[Dedup Cleanup] Removed expired entries', { count: removed });
-      }
-    }, 60 * 1000); // Run every 60 seconds
+  private pruneExpired(): void {
+    const now = Date.now();
+    for (const [key, entry] of this.cache) {
+      if (now - entry.timestamp > this.WINDOW) this.cache.delete(key);
+    }
+    if (this.cache.size > 10_000) this.cache.clear();
   }
 
   /**
    * Stop cleanup interval
    */
-  stopCleanup(): void {
-    if (this.cleanupInterval) {
-      clearInterval(this.cleanupInterval);
-      this.cleanupInterval = null;
-    }
-  }
+  stopCleanup(): void { this.cache.clear(); }
 
   /**
    * Get cache stats for debugging

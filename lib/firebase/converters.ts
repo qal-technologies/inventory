@@ -1,7 +1,27 @@
-import type { FirestoreDataConverter, DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
+import type {
+  FirestoreDataConverter,
+  DocumentData,
+  QueryDocumentSnapshot,
+} from 'firebase/firestore';
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
+export interface AWorker {
+  id: string;
+  name: string;
+  passHash?: string;
+  /** Legacy mock-only field; never sent to clients in live mode. */
+  passKey?: string;
+  position?: string;
+  active?: boolean;
+  phone?: string;
+  email?: string;
+  address?: string;
+  imageUrl?: string;
+  salesCount?: number;
+  monthlySales?: Record<string, number>;
+  createdAt?: string;
+}
 export interface Branch {
   id: string;
   name: string;
@@ -11,10 +31,21 @@ export interface Branch {
   paymentAccountName: string;
   keyHash: string;
   createdAt: string;
+  isActive?: boolean;
+  workers?: AWorker[];
 }
 
 export interface Product {
   id: string;
+  groupId?: string;
+  branchIds?: string[];
+  branchStocks?: Array<{
+    branchId: string;
+    stock: number;
+    reorder: number;
+    outOfStock?: boolean;
+    outOfStockAt?: string | null;
+  }>;
   name: string;
   description?: string;
   imageUrl: string;
@@ -22,8 +53,11 @@ export interface Product {
   buyingPrice: number;
   reorder: number;
   stock: number;
-  branchId: string;
+  branchId?: string;
   category?: string;
+  outOfStock?: boolean;
+  outOfStockAt?: string | null;
+  hasOutOfStockStock?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -48,15 +82,12 @@ export interface Sale {
   profit: number;
   profitMargin: number; // percent
   status: 'completed' | 'refunded';
-  createdAt: string;
-}
-
-export interface AppUser {
-  id: string;
-  role: 'admin' | 'staff';
-  name: string;
-  email: string;
-  branchId?: string;
+  workerId?: string | null;
+  worker?: string;
+  refundReason?: string;
+  refundedAt?: string;
+  refundedBy?: string;
+  refundedByName?: string;
   createdAt: string;
 }
 
@@ -78,4 +109,3 @@ function makeConverter<T extends { id: string }>(): FirestoreDataConverter<T> {
 export const branchConverter = makeConverter<Branch>();
 export const productConverter = makeConverter<Product>();
 export const saleConverter = makeConverter<Sale>();
-export const userConverter = makeConverter<AppUser>();

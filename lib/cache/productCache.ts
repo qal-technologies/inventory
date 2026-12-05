@@ -80,6 +80,21 @@ class TTLCache<T extends { id: string }> {
     this.set(key, updated, entry.etag);
   }
 
+  upsertItem(key: string, item: T): void {
+    const entry = this.cache.get(key);
+    if (!entry) return;
+    const index = entry.data.findIndex((current) => current.id === item.id);
+    const data = [...entry.data];
+    if (index < 0) data.unshift(item); else data[index] = item;
+    this.set(key, data, entry.etag);
+  }
+
+  removeItem(key: string, id: string): void {
+    const entry = this.cache.get(key);
+    if (!entry) return;
+    this.set(key, entry.data.filter(item => item.id !== id), entry.etag);
+  }
+
   /**
    * Invalidate specific cache key or all cache
    */

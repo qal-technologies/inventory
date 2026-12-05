@@ -1,52 +1,25 @@
-import { collection, getDocs, query, orderBy, limit } from 'firebase/firestore';
-import { db } from '@/lib/firebase/client';
 import type { Branch } from '@/lib/firebase/converters';
-import { QUOTA_CONFIG } from '../quota-config';
+import { siteConfig } from '../site-config';
+import { mockBranches } from './mock-store';
 
 /**
  * Robust fetch for branches with three layers of fallback:
- * 1. Direct Client Firestore query
- * 2. Next.js server-side API proxy (/api/branches) which uses privileged Admin SDK
- * 3. Stable static hardcoded array fallback so the application NEVER crashes or locks.
+ * 1. Next.js server-side API proxy (/api/branches) which uses privileged Admin SDK
+ * 2. Stable static hardcoded array fallback so the application NEVER crashes or locks.
  */
 export async function fetchBranches(): Promise<Branch[]> {
-  if (QUOTA_CONFIG.USE_MOCK_DATA) {
+  if (siteConfig.useMock) {
     console.log('Using mock branches (quota optimization)');
-    return [
-      { id: 'calabar', name: 'calabar', createdAt: new Date().toISOString() },
-      { id: 'ucl', name: 'ucl', createdAt: new Date().toISOString() },
-    ] as Branch[];
+    return mockBranches() as Branch[];
   }
 
-  // Layer 1: Try Client-side Firestore SDK
-  try {
-    const q = query(
-      collection(db, 'branches'),
-      orderBy('name', 'asc'),
-      limit(20),
-    );
-    const snap = await getDocs(q);
-    const list = snap.docs
-      .map((d) => ({ id: d.id, ...d.data() }) as Branch)
-      .filter((b) => b.name);
-    if (list.length > 0) {
-      console.log('Branches successfully fetched from Client SDK:', list);
-      return list;
-    }
-  } catch (err) {
-    console.error(
-      'Client SDK branches fetch failed, attempting API route fallback...',
-      err,
-    );
-  }
-
-  // Layer 2: Try Server-side Next.js API Route /api/branches
+  // Layer 1: Try Server-side Next.js API Route /api/branches
   try {
     const res = await fetch('/api/branches');
     if (res.ok) {
       const list = await res.json();
-      if (Array.isArray(list) && list.length > 0) {
-        console.log('Branches successfully fetched from API route:', list);
+      if (Array.isArray(list)) {
+        console.log('Branches successfully fetched');
         return list;
       }
     }
@@ -57,12 +30,22 @@ export async function fetchBranches(): Promise<Branch[]> {
     );
   }
 
-  // Layer 3: Hardcoded mock branches so staff login, checkout and management NEVER break
-  console.warn(
-    'All live branch fetches failed! Falling back to static emergency branches list.',
+  console.error(
+    'Live branch fetch failed. Returning no branch data to avoid showing stale mock data.',
   );
-  return [
-    { id: 'calabar', name: 'calabar', createdAt: new Date().toISOString() },
-    { id: 'ucl', name: 'ucl', createdAt: new Date().toISOString() },
-  ] as Branch[];
+  return [];
+}
+
+export async function fetchBranchById(id: string): Promise<Branch | null> {
+  if (siteConfig.useMock)
+    return mockBranches().find((branch) => branch.id === id) || null;
+  try {
+    const response = await fetch(`/api/branches/${encodeURIComponent(id)}`, {
+      cache: 'no-store',
+    });
+    if (!response.ok) return null;
+    return (await response.json()) as Branch;
+  } catch {
+    return null;
+  }
 }

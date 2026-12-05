@@ -1,6 +1,5 @@
 'use client';
 
-import React from 'react';
 import { WifiOff, RotateCw } from 'lucide-react';
 
 export default function AccessDenied() {
@@ -11,18 +10,8 @@ export default function AccessDenied() {
   };
 
   return (
-    <div className="auth-container" style={{ minHeight: '100vh', width: '100vw' }}>
-      <div
-        className="auth-card"
-        style={{
-          textAlign: 'center',
-          maxWidth: '460px',
-          padding: '40px 28px',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-        }}
-      >
+    <div className='auth-container min-h-screen w-screen'>
+      <div className='auth-card p-5 pt-6 pb-4 text-center max-w-[460px] items-center flex flex-col'>
         <div
           style={{
             width: '72px',
@@ -35,9 +24,11 @@ export default function AccessDenied() {
             justifyContent: 'center',
             marginBottom: '20px',
             boxShadow: '0 4px 20px rgba(248, 113, 113, 0.2)',
-          }}
-        >
-          <WifiOff size={36} strokeWidth={2} />
+          }}>
+          <WifiOff
+            size={36}
+            strokeWidth={2}
+          />
         </div>
 
         <h1
@@ -47,8 +38,7 @@ export default function AccessDenied() {
             color: 'var(--text-primary)',
             marginBottom: '12px',
             letterSpacing: '-0.02em',
-          }}
-        >
+          }}>
           Something went wrong
         </h1>
 
@@ -56,27 +46,16 @@ export default function AccessDenied() {
           style={{
             fontSize: '0.9375rem',
             color: 'var(--text-secondary)',
-            lineHeight: '1.6',
+            lineHeight: '1.5',
             marginBottom: '28px',
-          }}
-        >
-          The website encountered a domain or database error. Please contact your developer for further web analysis or fix.
+          }}>
+          The website encountered a domain or database error. Please contact
+          your developer for further web analysis or fix.
         </p>
 
         <button
           onClick={handleReload}
-          className="btn btn-primary"
-          style={{
-            width: '100%',
-            height: '48px',
-            borderRadius: 'var(--radius-xl)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '10px',
-            fontSize: '0.95rem',
-          }}
-        >
+          className='btn btn-primary w-fit px-25 h-11 flex rounded-xl items-center justify-center gap-1 text-sm'>
           <RotateCw size={18} />
           <span>Reload Page</span>
         </button>

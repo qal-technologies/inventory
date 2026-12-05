@@ -3,24 +3,26 @@ import { useSales } from '@/lib/hooks/useSales';
 import { useQuery } from '@tanstack/react-query';
 import { fetchSaleMonths } from '@/lib/services/sales';
 import { motion } from 'framer-motion';
-import { Receipt, RefreshCw } from 'lucide-react';
+import { CheckCircle2, Receipt, RefreshCw, X, XCircleIcon } from 'lucide-react';
 import { useMemo, useState, useEffect } from 'react';
 import { format } from 'date-fns';
 import { useBranches } from '@/lib/hooks/useBranches';
 import { useSessionStore } from '@/store/sessionStore';
 import { formatMonthLabel, toDate } from '@/lib/utils/dateUtils';
 import type { Sale, SaleItem } from '@/lib/firebase/converters';
+import { siteConfig } from '@/lib/site-config';
+import canAccessPage from '@/lib/auth/access';
+import { mockRefundSale } from '@/lib/services/mock-store';
 
 export default function AdminHistoryPage() {
-  const {
-    branchId,
-    setBranch,
-    month,
-    setMonth
-  } = useSessionStore();
+  const { branchId, setBranch, month, setMonth, user } = useSessionStore();
 
   const [salesList, setSalesList] = useState<Sale[]>([]);
-  const [currentLastId, setCurrentLastId] = useState<string | undefined>(undefined);
+  const [currentSale, setCurrentSale] = useState<Sale | null>();
+
+  const [currentLastId, setCurrentLastId] = useState<string | undefined>(
+    undefined,
+  );
 
   // Reset list when filters change
   useEffect(() => {
@@ -34,7 +36,13 @@ export default function AdminHistoryPage() {
     isLoading,
     isFetching,
     refetch,
-  } = useSales(branchId || undefined, 30, currentLastId, month || undefined, false);
+  } = useSales(
+    branchId || undefined,
+    30,
+    currentLastId,
+    month || undefined,
+    false,
+  );
 
   const isActuallyLoading = isLoading || (isFetching && salesList.length === 0);
 
@@ -46,14 +54,16 @@ export default function AdminHistoryPage() {
       } else {
         setSalesList((prev) => {
           const existingIds = new Set(prev.map((s: Sale) => s.id));
-          const filteredNew = salesResult.sales.filter((s: Sale) => !existingIds.has(s.id));
+          const filteredNew = salesResult.sales.filter(
+            (s: Sale) => !existingIds.has(s.id),
+          );
           return [...prev, ...filteredNew];
         });
       }
     }
   }, [salesResult?.sales, currentLastId]);
 
-  const currency = process.env.NEXT_PUBLIC_CURRENCY_SYMBOL || '₦';
+  const currency = siteConfig.branding.currencySymbol || '₦';
 
   const { data: branches } = useBranches();
 
@@ -77,6 +87,8 @@ export default function AdminHistoryPage() {
 
   const displaySales = salesList;
 
+  if (!canAccessPage(user, '/admin/history')) return null;
+
   return (
     <div>
       <div
@@ -90,14 +102,14 @@ export default function AdminHistoryPage() {
         }}>
         <h1 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Receipt
-            size={24}
+            size={30}
             color='var(--accent-deep)'
           />{' '}
-          Sales History
+          Sales
         </h1>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div className='flex items-center gap-1 flex-wrap'>
           <button
-            className="btn btn-ghost"
+            className='btn btn-ghost w-15 h-10'
             onClick={async () => {
               setSalesList([]);
               setCurrentLastId(undefined);
@@ -119,9 +131,11 @@ export default function AdminHistoryPage() {
               refetch();
             }}
             disabled={isFetching}
-            title="Refresh cache"
-          >
-            <RefreshCw size={18} className={isFetching ? 'spin' : ''} />
+            title='Refresh cache'>
+            <RefreshCw
+              size={18}
+              className={isFetching ? 'spin' : ''}
+            />
           </button>
           {/* Branch filter */}
           <select
@@ -172,7 +186,10 @@ export default function AdminHistoryPage() {
       </div>
 
       {/* Summary cards */}
-      <div
+      <motion.div
+        initial={{ opacity: 0, y: 10, scale: 0.5 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, scale: 0.5, y: 10 }}
         className='stats-grid'
         style={{
           gridTemplateColumns: 'repeat(3, 1fr)',
@@ -206,7 +223,7 @@ export default function AdminHistoryPage() {
         </div>
         <div className='stat-card'>
           <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-            Discounts Given
+            Discounts
           </p>
           <p
             style={{
@@ -219,19 +236,21 @@ export default function AdminHistoryPage() {
             {totalDiscount.toLocaleString()}
           </p>
         </div>
-      </div>
+      </motion.div>
 
       {/* Sales table */}
-      <div
-        className='glass'
-        style={{ padding: 0, overflow: 'auto' }}>
+      <motion.div
+        initial={{ opacity: 0, y: 10, scale: 0.5 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, scale: 0.5, y: 10 }}
+        className='glass relative p-0 overflow-auto'>
         <table className='inv-table'>
           <thead>
             <tr>
               <th>Date</th>
               <th>Time</th>
               <th>Branch</th>
-              <th>Item(s) & Qty</th>
+              <th>Item(s)</th>
               <th>Total</th>
               <th>Profit</th>
             </tr>
@@ -271,11 +290,14 @@ export default function AdminHistoryPage() {
                     key={sale.id}
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
+                    onDoubleClick={() => setCurrentSale(sale)}
                     transition={{ delay: i * 0.02 }}>
-                    <td style={{ fontSize: '0.8125rem', whiteSpace: 'nowrap' }}>
+                    <td style={{ fontSize: '0.82rem', whiteSpace: 'nowrap' }}>
                       {d ? format(d, 'MMM d, yyyy') : '—'}
                     </td>
-                    <td>{d ? format(d, 'h:mm a') : '—'}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      {d ? format(d, 'h:mm a') : '—'}
+                    </td>
                     <td
                       style={{ fontWeight: 600, color: 'var(--accent-deep)' }}>
                       {sale.branchName || 'General'}
@@ -289,13 +311,17 @@ export default function AdminHistoryPage() {
                         }}>
                         {sale.items.map((it: SaleItem, idx: number) => (
                           <div
-                            key={idx}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 8,
-                              fontSize: '0.825rem',
-                            }}>
+                            className={`flex items-start sm:items-center gap-2 text-xs p-1 w-fit
+                              ${
+                                (
+                                  sale.items.length > 1 &&
+                                  idx + 1 !== sale.items.length
+                                ) ?
+                                  'border-b border-border'
+                                : 'border-none'
+                              }
+                            `}
+                            key={idx}>
                             <span>{it.name || 'Product'}</span>
                             <span
                               className='badge badge-pink'
@@ -304,19 +330,99 @@ export default function AdminHistoryPage() {
                                 fontSize: '0.75rem',
                                 fontWeight: 700,
                               }}>
-                              x{it.qty}
+                              {it.qty}
                             </span>
                           </div>
                         ))}
                       </div>
                     </td>
-                    <td style={{ fontWeight: 600 }}>
+                    <td
+                      style={{
+                        fontWeight: 600,
+                        color:
+                          sale.status === 'refunded' ?
+                            'var(--danger)'
+                          : undefined,
+                        whiteSpace: 'nowrap',
+                      }}>
+                      {sale.status === 'refunded' && '- '}
                       {currency}
                       {(sale.total || 0).toLocaleString()}
                     </td>
-                    <td style={{ fontWeight: 600, color: 'var(--success)' }}>
-                      +{currency}
-                      {(sale.profit || 0).toLocaleString()}
+                    <td
+                      style={{
+                        fontWeight: 600,
+                        color:
+                          sale.status === 'completed' ?
+                            'var(--success)'
+                          : 'var(--danger)',
+                        whiteSpace: 'nowrap',
+                      }}>
+                      {sale.status === 'completed' ?
+                        <div className='flex flex-col items-center justify-center'>
+                          <p>
+                            + {currency}
+                            {(sale.profit || 0).toLocaleString()}
+                          </p>
+
+                          {siteConfig.branding.canRefund && (
+                            <button
+                              className='btn h-6 mt-0.5 p-0 text-xs px-3 text-brand-secondary border border-border rounded-sm'
+                              disabled={
+                                sale.status !== 'completed' ||
+                                !siteConfig.branding.canRefund
+                              }
+                              onClick={async () => {
+                                if (!siteConfig.branding.canRefund) return;
+                                const reason = prompt(
+                                  'Reason for refund? \n This cannot be undone.',
+                                );
+                                if (!reason?.trim()) return;
+                                try {
+                                  if (siteConfig.useMock)
+                                    mockRefundSale(sale.id, reason);
+                                  else {
+                                    const response = await fetch(
+                                      `/api/sales/${encodeURIComponent(sale.id)}/refund`,
+                                      {
+                                        method: 'POST',
+                                        headers: {
+                                          'Content-Type': 'application/json',
+                                        },
+                                        body: JSON.stringify({ reason }),
+                                      },
+                                    );
+                                    const result = await response.json();
+                                    if (!response.ok)
+                                      throw new Error(
+                                        result.error || 'Refund failed',
+                                      );
+                                  }
+                                  await refetch();
+                                  setSalesList((items) =>
+                                    items.map((item) =>
+                                      item.id === sale.id ?
+                                        ({
+                                          ...item,
+                                          status: 'refunded',
+                                          refundReason: reason,
+                                        } as Sale)
+                                      : item,
+                                    ),
+                                  );
+                                } catch (e) {
+                                  alert(
+                                    e instanceof Error ?
+                                      e.message
+                                    : 'Refund failed',
+                                  );
+                                }
+                              }}>
+                              Refund
+                            </button>
+                          )}
+                        </div>
+                      : 'Refunded'}
                     </td>
                   </motion.tr>
                 );
@@ -324,7 +430,12 @@ export default function AdminHistoryPage() {
             }
           </tbody>
         </table>
-      </div>
+      </motion.div>
+
+      <SaleView
+        sale={currentSale}
+        nullSale={setCurrentSale}
+      />
 
       {salesResult?.hasMore && (
         <div
@@ -361,17 +472,212 @@ export default function AdminHistoryPage() {
               gap: 8,
               opacity: isFetching ? 0.75 : 1,
             }}>
-            {isFetching ? (
+            {isFetching ?
               <>
-                <RefreshCw size={16} className="spin" />
+                <RefreshCw
+                  size={16}
+                  className='spin'
+                />
                 <span>Loading...</span>
               </>
-            ) : (
-              'Load More Sales'
-            )}
+            : 'More Sales'}
           </button>
         </div>
       )}
     </div>
+  );
+}
+
+function SaleView({
+  sale,
+  nullSale,
+}: {
+  sale?: Sale | null;
+  nullSale: (v: null) => void;
+}) {
+  if (!sale) return null;
+
+  const d = toDate(sale.createdAt);
+  const rd = toDate(sale.refundedAt) || '';
+
+  const infoData = [
+    { title: 'Date', info: d ? format(d, 'MMM d, yyyy') : '-' },
+    { title: 'Time', info: d ? format(d, 'h:mm a') : '-' },
+    { title: 'Branch', info: sale.branchName },
+    { title: 'Total Sales', info: sale.items.length || 0 },
+  ];
+
+  const priceData = [
+    { title: 'Subtotal', info: sale.subtotal.toLocaleString() },
+    { title: 'Discount', info: sale.discount.toLocaleString() },
+    { title: 'Total', info: sale.total.toLocaleString() },
+    { title: 'Profit', info: sale.profit.toLocaleString() },
+  ];
+
+  return (
+    <motion.div
+      initial={{ opacity: 0.1 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className='w-screen h-screen fixed inset-0 z-99999 bg-black/10 backdrop-blur-sm flex justify-center'>
+      <motion.div
+        initial={{ y: 10 }}
+        animate={{ y: 0 }}
+        exit={{ y: 10 }}
+        className='w-full max-w-xl rounded-xl bg-white h-[90vh] self-end sm:self-center relative shadow-md'>
+        <div className='flex items-center justify-end p-3'>
+          <button
+            onClick={() => nullSale(null)}
+            className='p-1 h-8 w-8 bg-primary/4 rounded-full text-primary cursor-pointer'>
+            <X />
+          </button>
+        </div>
+
+        <label className='px-3.5 font-bold text-lg text-brand-secondary mt-6'>
+          Info
+        </label>
+        <div className='grid grid-cols-2 sm:grid-cols-3 px-3 pb-1 border-b sm:border-y border-border'>
+          {infoData.map((p) => (
+            <div className='border-t border-border py-1 text-sm sm:border-none'>
+              <b>{p.title}: </b>
+
+              <span>{p.info}</span>
+            </div>
+          ))}
+        </div>
+
+        {sale?.worker?.trim() && (
+          <div className='flex gap-1 items-center mt-2 px-3.5'>
+            <label className='font-bold text-brand-secondary'>
+              Sales by:
+            </label>
+            <p className='text-sm'>{sale?.worker || 'None'}</p>
+          </div>
+        )}
+
+        <label className='flex items-center gap-2 px-3 mt-5 text-brand-secondary font-bold text-xl'>
+          Sales{' '}
+          <span className='h-5 w-5 items-center justify-center flex bg-primary text-sm text-white rounded-full'>
+            {sale.items.length || 0}{' '}
+          </span>
+        </label>
+
+        <div className='px-4 grid gap-5 h-fit max-h-[70%] overflow-y-auto pb-22'>
+          <div className='grid gap-1'>
+            {sale.items.map((item, idx) => (
+              <motion.div
+                key={item.name + idx}
+                transition={{ delay: idx * 0.02 }}
+                className='border-b border-border mb-2 pb-2'>
+                <p className='font-bold tracking-wide'>
+                  {item.name}{' '}
+                  <span className='text-sm'>
+                    {item.qty > 1 && `(${item.qty})`}
+                  </span>
+                </p>
+                <div className='grid px-2 sm:grid-cols-2 lg:grid-cols-3 text-sm border-l-4 border-brand-secondary'>
+                  <div>
+                    <b>Bought: </b>
+                    <span>
+                      {siteConfig.branding.currencySymbol}
+                      {item.buyingPrice.toLocaleString()}
+                    </span>
+                  </div>
+
+                  <div>
+                    <b>Sold for: </b>
+                    <span>
+                      {siteConfig.branding.currencySymbol}
+                      {item.sellingPrice.toLocaleString()}
+                    </span>
+                  </div>
+
+                  <div>
+                    <b>Profit: </b>
+                    <span>
+                      +{siteConfig.branding.currencySymbol}
+                      {item.itemProfit.toLocaleString()}
+                    </span>
+                  </div>
+                </div>
+              </motion.div>
+            ))}
+          </div>
+
+          <div className=''>
+            <label className='font-bold text-xl text-brand-secondary'>
+              Summary
+            </label>
+            {priceData.map((p) => (
+              <div className='py-1 text-sm'>
+                <b>{p.title}: </b>
+
+                <span>
+                  {siteConfig.branding.currencySymbol}
+                  {p.info}
+                </span>
+              </div>
+            ))}
+            <div className='py-1 text-sm'>
+              <b>Margin: </b>
+
+              <span>{sale.profitMargin}%</span>
+            </div>
+
+            <div className='flex gap-1 items-center mt-2 text-sm'>
+              {sale.status === 'completed' ?
+                <CheckCircle2 className='text-success w-4 h-4' />
+              : <XCircleIcon className='text-site-danger w-4 h-4' />}
+              <p
+                className={`text-brand-secondary uppercase font-bold mr-1 ${sale.status === 'completed' ? 'text-success' : 'text-site-danger'}`}>
+                Status:
+              </p>
+
+              {sale.status === 'completed' ? 'Completed' : 'Refunded'}
+            </div>
+
+            {sale.status === 'refunded' && sale.refundReason && (
+              <div className='grid'>
+                <div className='flex flex-wrap gap-3 items-center justify-between'>
+                  {sale.refundedByName?.trim() && (
+                    <div className='py-1 text-sm'>
+                      <b>Refunded by: </b>
+
+                      <span>{sale.refundedByName}</span>
+                    </div>
+                  )}
+
+                  <div className='py-1 text-sm'>
+                    <b>Refund Date: </b>
+
+                    <span>{format(rd, 'MMM d, yyyy')}</span>
+                  </div>
+
+                  <div className='py-1 text-sm'>
+                    <b>Refund Time: </b>
+
+                    <span>{format(rd, 'hh:mm a')}</span>
+                  </div>
+                </div>
+
+                <p className='font-bold captialize'>Reason:</p>
+                <p className='text-sm text-muted p-2 bg-warning/5 border-l-3 border-warning'>
+                  {sale.refundReason?.trim() || 'This is a reason'}
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className='w-full absolute bottom-1 flex items-center justify-center p-2'>
+          <button
+            disabled={!sale}
+            onClick={() => nullSale(null)}
+            className='btn btn-primary w-1/2 h-10'>
+            <XCircleIcon /> Close
+          </button>
+        </div>
+      </motion.div>
+    </motion.div>
   );
 }

@@ -13,6 +13,14 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
+import { siteConfig } from '@/lib/site-config';
+import {
+  mockNotifications,
+  mockSetNotificationRead,
+  mockDeleteNotification,
+} from '@/lib/services/mock-store';
+import canAccessPage from '@/lib/auth/access';
+import { useSessionStore } from '@/store/sessionStore';
 
 type Notification = {
   id: string;
@@ -44,12 +52,22 @@ export default function AdminNotificationsPage() {
   const [lastId, setLastId] = useState<string | undefined>(undefined);
   const [allNotifications, setAllNotifications] = useState<Notification[]>([]);
 
-  const { data: notificationsResult, isLoading, isFetching } = useQuery<{
+  const { user } = useSessionStore();
+  const {
+    data: notificationsResult,
+    isLoading,
+    isFetching,
+  } = useQuery<{
     notifications: Notification[];
     hasMore: boolean;
   }>({
     queryKey: ['admin-notifications', limitCount, lastId],
     queryFn: async () => {
+      if (siteConfig.useMock)
+        return {
+          notifications: mockNotifications().slice(0, limitCount),
+          hasMore: false,
+        };
       const params = new URLSearchParams();
       params.set('limit', limitCount.toString());
       if (lastId) params.set('lastId', lastId);
@@ -68,17 +86,24 @@ export default function AdminNotificationsPage() {
       } else {
         setAllNotifications((prev) => {
           const existingIds = new Set(prev.map((n) => n.id));
-          const newNotifs = notificationsResult.notifications.filter((n) => !existingIds.has(n.id));
+          const newNotifs = notificationsResult.notifications.filter(
+            (n) => !existingIds.has(n.id),
+          );
           return [...prev, ...newNotifs];
         });
       }
     }
   }, [notificationsResult?.notifications, lastId]);
 
-  const isActuallyLoading = isLoading || (isFetching && allNotifications.length === 0);
+  const isActuallyLoading =
+    isLoading || (isFetching && allNotifications.length === 0);
 
   const markReadMut = useMutation({
     mutationFn: async (id: string) => {
+      if (siteConfig.useMock) {
+        mockSetNotificationRead(id);
+        return;
+      }
       const res = await fetch('/api/notifications', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -93,6 +118,10 @@ export default function AdminNotificationsPage() {
 
   const deleteNotif = useMutation({
     mutationFn: async (id: string) => {
+      if (siteConfig.useMock) {
+        mockDeleteNotification(id);
+        return;
+      }
       const res = await fetch('/api/notifications', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
@@ -119,27 +148,20 @@ export default function AdminNotificationsPage() {
 
   const unreadCount = allNotifications?.filter((n) => !n.read).length || 0;
 
+  if (!canAccessPage(user, '/admin/notifications')) return null;
+
   return (
     <div style={{ maxWidth: 700, margin: '0 auto', paddingBottom: 60 }}>
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          marginBottom: 20,
-          flexWrap: 'wrap',
-          gap: 12,
-        }}>
-        <h1 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div className='flex items-center justify-between mb-5 flex-wrap gap-2'>
+        <h1 className='flex items-center gap-1.5'>
           <Bell
-            size={24}
+            size={30}
             color='var(--accent-deep)'
           />
           Notifications
           {unreadCount > 0 && (
             <span
-              className='tab-badge'
-              style={{ position: 'static', margin: 0 }}>
+              className='tab-badge static m-0'>
               {unreadCount}
             </span>
           )}
@@ -148,8 +170,7 @@ export default function AdminNotificationsPage() {
         {unreadCount > 0 && (
           <button
             onClick={handleMarkAllRead}
-            className='btn btn-secondary btn-sm'
-            style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            className='btn btn-secondary btn-sm flex items-center gap-1'>
             <CheckSquare size={16} /> Mark all as read
           </button>
         )}

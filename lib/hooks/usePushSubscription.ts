@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { siteConfig } from '@/lib/site-config';
 
 /**
  * Registers the service worker and subscribes the admin browser
@@ -12,25 +13,27 @@ export function usePushSubscription(enabled: boolean) {
   const subscriptionRef = useRef<PushSubscription | null>(null);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || siteConfig.useMock || siteConfig.webPush === false) return;
 
-    // Add a delay before subscribing to avoid aggressive initialization on every load
     const timeoutId = setTimeout(() => {
-      subscribe();
-    }, 5000); // 5 second delay
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') void subscribe(false);
+    }, 1500);
 
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
 
     let cancelled = false;
+    const enablePush = () => { void subscribe(true); };
+    window.addEventListener('inventory:enable-push', enablePush);
 
-    async function subscribe() {
+    async function subscribe(allowPrompt: boolean) {
       try {
         const reg = await navigator.serviceWorker.register('/sw.js', {
           scope: '/',
         });
         await navigator.serviceWorker.ready;
 
-        const permission = await Notification.requestPermission();
+        const permission = Notification.permission === 'granted' ? 'granted'
+          : allowPrompt ? await Notification.requestPermission() : Notification.permission;
         if (permission !== 'granted') return;
 
         const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
@@ -64,6 +67,7 @@ export function usePushSubscription(enabled: boolean) {
     return () => {
       cancelled = true;
       clearTimeout(timeoutId);
+      window.removeEventListener('inventory:enable-push', enablePush);
     };
   }, [enabled]);
 

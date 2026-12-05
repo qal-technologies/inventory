@@ -1,17 +1,8 @@
-import {
-  collection,
-  getDocs,
-  query,
-  orderBy,
-  limit,
-  startAfter,
-  doc,
-  getDoc,
-} from 'firebase/firestore';
-import { db } from '@/lib/firebase/client';
 import type { Product } from '@/lib/firebase/converters';
-import { MOCK_PRODUCTS } from './mock_products';
-import { QUOTA_CONFIG } from '../quota-config';
+import {siteConfig} from '../site-config';
+import { fetchLimit } from '../site-config';
+import { mockProducts } from './mock-store';
+import { setProductChangeCursor } from '../cache/productChangeCursor';
 
 /**
  * Fetch products for a specific branch.
@@ -24,11 +15,10 @@ export async function fetchProducts(
   limitCount = 20,
   lastId?: string,
 ): Promise<Product[]> {
-  if (QUOTA_CONFIG.USE_MOCK_DATA) {
+  limitCount = fetchLimit('products', limitCount);
+  if (siteConfig.useMock) {
     console.log('[Mock] Using mock products (quota optimization)');
-    const all = (MOCK_PRODUCTS as Product[]).filter(
-      (p) => p.branchId === branchId,
-    );
+    const all = mockProducts(branchId) as Product[];
     if (lastId) {
       const idx = all.findIndex((p) => p.id === lastId);
       return all.slice(idx + 1, idx + 1 + limitCount);
@@ -43,6 +33,8 @@ export async function fetchProducts(
 
     const res = await fetch(url, { method: 'GET' });
     if (res.ok) {
+      const cursor = Number(res.headers.get('X-Product-Change-Cursor'));
+      if (Number.isFinite(cursor)) setProductChangeCursor(cursor, branchId);
       const list = await res.json();
       if (Array.isArray(list)) {
         console.log('[API] Fetched branch products', {
@@ -70,9 +62,10 @@ export async function fetchAllProducts(
   limitCount = 40,
   lastId?: string,
 ): Promise<Product[]> {
-  if (QUOTA_CONFIG.USE_MOCK_DATA) {
+  limitCount = fetchLimit('products', limitCount);
+  if (siteConfig.useMock) {
     console.log('[Mock] Using mock products (quota optimization)');
-    const all = MOCK_PRODUCTS as Product[];
+    const all = mockProducts() as Product[];
     if (lastId) {
       const idx = all.findIndex((p) => p.id === lastId);
       return all.slice(idx + 1, idx + 1 + limitCount);
@@ -80,46 +73,15 @@ export async function fetchAllProducts(
     return all.slice(0, limitCount);
   }
 
-  // Layer 1: Client Firestore SDK (no where clause — simple query, no composite index needed)
-  try {
-    let q;
-    if (lastId) {
-      const lastSnapshot = await getDoc(doc(db, 'products', lastId));
-      q = query(
-        collection(db, 'products'),
-        orderBy('createdAt', 'desc'),
-        startAfter(lastSnapshot),
-        limit(limitCount),
-      );
-    } else {
-      q = query(
-        collection(db, 'products'),
-        orderBy('createdAt', 'desc'),
-        limit(limitCount),
-      );
-    }
-    const snap = await getDocs(q);
-    const list = snap.docs.map((d) => ({
-      id: d.id,
-      ...d.data(),
-    })) as Product[];
-    if (list.length > 0) {
-      return list;
-    }
-  } catch (err) {
-    console.error(
-      '[Firestore Error] fetchAllProducts failed, trying API fallback',
-      err,
-    );
-  }
-
-  // Layer 2: API Route
+  // Use the authenticated, branch-scoped API for every live fetch.
   try {
     let url = `/api/products?limit=${limitCount}`;
     if (lastId) url += `&lastId=${lastId}`;
 
     const res = await fetch(url, { method: 'GET' });
     if (res.ok) {
+      const cursor = Number(res.headers.get('X-Product-Change-Cursor'));
+      if (Number.isFinite(cursor)) setProductChangeCursor(cursor);
       const list = await res.json();
       if (Array.isArray(list)) return list;
     }
@@ -137,13 +99,15 @@ export async function fetchAllProducts(
  * Bypasses paginated fetchAllProducts to get the complete dataset.
  */
 export async function fetchAdminAllProducts(): Promise<Product[]> {
-  if (QUOTA_CONFIG.USE_MOCK_DATA) {
-    return MOCK_PRODUCTS as Product[];
+  if (siteConfig.useMock) {
+    return mockProducts() as Product[];
   }
 
   try {
-    const res = await fetch('/api/products?limit=5000');
+    const res = await fetch(`/api/products?limit=${fetchLimit('products',200)}`, { cache: 'no-store' });
     if (res.ok) {
+      const cursor = Number(res.headers.get('X-Product-Change-Cursor'));
+      if (Number.isFinite(cursor)) setProductChangeCursor(cursor);
       const list = await res.json();
       if (Array.isArray(list)) {
         console.log('[Admin Cache] Fetched all products for dashboard', {

@@ -1,6 +1,6 @@
 'use client';
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Product } from '@/lib/firebase/converters';
 
 export interface CartItem {
@@ -112,6 +112,6 @@ export const useCartStore = create<CartState>()(
       hasStockIssues: () =>
         get().items.some((i) => i.qty > i.product.stock),
     }),
-    { name: 'inv-cart' }
+    { name: 'inv-cart-session', storage:createJSONStorage(()=>sessionStorage) }
   )
 );

@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebase/admin';
-import { getSession } from '@/lib/auth/session';
+import { getSession, getBranchSession, hasAdminAccess, hasPermission } from '@/lib/auth/session';
+import { providerFor, supabaseRest, fromProductRow } from '@/lib/storage/database';
+import { productForBranch } from '@/lib/products/branch-stock';
+import { siteConfig } from '@/lib/site-config';
 import {
   ValidationError,
   AuthenticationError,
@@ -20,11 +23,18 @@ export async function GET(req: NextRequest) {
 
   try {
     const { searchParams } = new URL(req.url);
-    const branchId = searchParams.get('branchId');
+    const session = await getSession();
+    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!hasPermission(session,'inventory')) return NextResponse.json({error:'Inventory access denied'}, {status:403});
+    const requestedBranch = searchParams.get('branchId');
+    const branchSession = await getBranchSession(session.uid);
+    if (!hasAdminAccess(session) && !branchSession) return NextResponse.json({ error: 'Branch selection required' }, { status: 403 });
+    const branchId = hasAdminAccess(session) ? requestedBranch : branchSession!.branchId;
+    if (!hasAdminAccess(session) && requestedBranch && requestedBranch !== branchId) return NextResponse.json({ error: 'Branch access denied' }, { status: 403 });
     const q = searchParams.get('q');
 
     // Validation
-    if (!branchId) {
+    if (!branchId && !hasAdminAccess(session)) {
       throw new ValidationError('branchId query parameter is required');
     }
 
@@ -42,8 +52,15 @@ export async function GET(req: NextRequest) {
       .toLowerCase()
       .replace(/[^\w\s]/g, '');
 
-    if (sanitizedQ.length === 0) {
+    if (sanitizedQ.length < (siteConfig.search?.minimumLength || 2)) {
       return NextResponse.json([], { status: 200 });
+    }
+
+    if (providerFor('products') === 'supabase') {
+      const params = new URLSearchParams({ select:'*', order:'name.asc', limit:String(siteConfig.search?.resultLimit || 30), name:`ilike.*${sanitizedQ}*` });
+      if (branchId) params.set('or', `(branch_id.eq.${branchId},branch_ids.cs.{${branchId}})`);
+      const rows = await supabaseRest<Array<Record<string,unknown>>>(`products?${params.toString()}`);
+      return NextResponse.json(rows.map(fromProductRow).flatMap(product=>branchId?[productForBranch(product,branchId)].filter(Boolean):[product]), { headers:{'Cache-Control':'private, no-store'} });
     }
 
     console.log('[Search API] Processing search query', {
@@ -52,38 +69,22 @@ export async function GET(req: NextRequest) {
       sanitized: sanitizedQ,
     });
 
-    // Fetch products from database
-    // For better performance, consider adding Firestore indexes:
-    // Composite index on: branchId, name (Ascending), category (Ascending)
-    const snap = await adminDb
-      .collection('products')
-      .where('branchId', '==', branchId)
-      .limit(100) // Limit to prevent excessive reads
+    // Firestore has no built-in substring search. Query an indexed name prefix
+    // instead of reading an arbitrary first page and filtering unrelated items.
+    let productQuery: FirebaseFirestore.Query = adminDb.collection('products');
+    if (branchId) productQuery = productQuery.where('branchIds', 'array-contains', branchId);
+    const snap = await productQuery
+      .where('nameLower', '>=', sanitizedQ)
+      .where('nameLower', '<=', `${sanitizedQ}\uf8ff`)
+      .orderBy('nameLower', 'asc')
+      .limit(Math.min(30, siteConfig.search?.resultLimit || 30))
       .get();
-
-    // Client-side filtering (after database fetch)
-    // In production, consider using Algolia or similar for true full-text search
-    const results = snap.docs
-      .map((doc:any) => ({ id: doc.id, ...doc.data() }))
-      .filter((product: any) => {
-        const name = (product.name || '').toLowerCase();
-        const category = (product.category || '').toLowerCase();
-        const description = (product.description || '').toLowerCase();
-
-        // Match if search term is in any field
-        return (
-          name.includes(sanitizedQ) ||
-          category.includes(sanitizedQ) ||
-          description.includes(sanitizedQ) ||
-          // Also check for partial word match
-          sanitizedQ.split(' ').every((term) =>
-            [name, category, description].some((field) =>
-              field.includes(term)
-            )
-          )
-        );
-      })
-      .slice(0, 50); // Return max 50 results
+    const results = snap.docs.map((doc:any) => ({ id: doc.id, ...doc.data() }));
+    if(branchId){
+      const legacy=await adminDb.collection('products').where('branchId','==',branchId).where('nameLower','>=',sanitizedQ).where('nameLower','<=',`${sanitizedQ}\uf8ff`).orderBy('nameLower','asc').limit(Math.min(30,siteConfig.search?.resultLimit||30)).get();
+      const seen=new Set(results.map((product:any)=>product.id));
+      results.push(...legacy.docs.filter((doc:any)=>!seen.has(doc.id)).map((doc:any)=>({id:doc.id,...doc.data()})));
+    }
 
     const duration = Date.now() - startTime;
 
@@ -94,10 +95,10 @@ export async function GET(req: NextRequest) {
       duration,
     });
 
-    return NextResponse.json(results, {
+    return NextResponse.json(branchId?results.flatMap((product:any)=>{const scoped=productForBranch(product,branchId);return scoped?[scoped]:[]}):results, {
       status: 200,
       headers: {
-        'Cache-Control': 'public, max-age=300', // Cache for 5 minutes
+        'Cache-Control': 'private, no-store',
         'X-Search-Duration': `${duration}ms`,
         'X-Result-Count': `${results.length}`,
       },

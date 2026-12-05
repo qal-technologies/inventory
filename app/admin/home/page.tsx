@@ -1,7 +1,7 @@
 'use client';
 import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { fetchSaleMonths, fetchAdminAllSales } from '@/lib/services/sales';
+import { fetchSaleMonths, fetchDashboardSales } from '@/lib/services/sales';
 import { motion } from 'framer-motion';
 import {
   TrendingUp,
@@ -10,42 +10,33 @@ import {
   Package,
   Award,
   RefreshCw,
+  BadgeDollarSign,
+  ShoppingBasket,
 } from 'lucide-react';
-import type { Product } from '@/lib/firebase/converters';
-import { fetchAdminAllProducts } from '@/lib/services/products';
+import { siteConfig } from '@/lib/site-config';
 import { useBranches } from '@/lib/hooks/useBranches';
 import { useSessionStore } from '@/store/sessionStore';
-import { formatMonthLabel, toDate } from '@/lib/utils/dateUtils';
+import { formatMonthLabel } from '@/lib/utils/dateUtils';
 import { toast } from 'react-hot-toast';
+import canAccessPage from '@/lib/auth/access';
 
 export default function AdminHomePage() {
-  const currency = process.env.NEXT_PUBLIC_CURRENCY_SYMBOL || '₦';
+  const currency = siteConfig.branding.currencySymbol || '₦';
   const queryClient = useQueryClient();
 
-  const { branchId, month, setBranch, setMonth } = useSessionStore();
+  const { branchId, month, setBranch, setMonth, user } = useSessionStore();
 
   const { data: branches } = useBranches();
 
-  // Fetch ALL sales without limits. Cached for 10 minutes.
+  // The API returns the initialized aggregate plus a bounded recent-sale page.
   const {
-    data: allSales,
+    data: salesData,
     isLoading: salesLoading,
     isFetching: salesFetching,
   } = useQuery({
-    queryKey: ['admin-all-sales'],
-    queryFn: fetchAdminAllSales,
-    staleTime: 10 * 60 * 1000,
-    refetchOnWindowFocus: false,
-  });
-
-  // Fetch ALL products without limits. Cached for 10 minutes.
-  const {
-    data: allProducts,
-    isLoading: productsLoading,
-    isFetching: productsFetching,
-  } = useQuery({
-    queryKey: ['admin-all-products'],
-    queryFn: fetchAdminAllProducts,
+    queryKey: ['dashboard-sales', branchId, month],
+    queryFn: () =>
+      fetchDashboardSales(branchId || undefined, month || undefined),
     staleTime: 10 * 60 * 1000,
     refetchOnWindowFocus: false,
   });
@@ -66,16 +57,15 @@ export default function AdminHomePage() {
   const handleRefresh = async () => {
     const toastId = toast.loading('Refreshing dashboard data...');
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['admin-all-sales'] }),
-      queryClient.invalidateQueries({ queryKey: ['admin-all-products'] }),
+      queryClient.invalidateQueries({ queryKey: ['dashboard-sales'] }),
     ]);
     toast.success('Data is up to date', { id: toastId });
   };
 
   // ── Filtering ─────────────────────────────────────────────────────────────────
   const filteredSales = useMemo(() => {
-    if (!allSales) return [];
-    let _sales = allSales;
+    if (!salesData?.sales) return [];
+    let _sales = salesData.sales;
     if (branchId) {
       _sales = _sales.filter((s) => s.branchId === branchId);
     }
@@ -83,50 +73,21 @@ export default function AdminHomePage() {
       _sales = _sales.filter((s) => s.createdAt.startsWith(month));
     }
     return _sales;
-  }, [allSales, branchId, month]);
-
-  const filteredProducts = useMemo(() => {
-    if (!allProducts) return [];
-    if (!branchId) return allProducts;
-    return allProducts.filter((p) => p.branchId === branchId);
-  }, [allProducts, branchId]);
+  }, [salesData, branchId, month]);
 
   // ── Compute stats ─────────────────────────────────────────────────────────────
-  const today = new Date().toDateString();
-
-  const todaySales = filteredSales.filter((s) => {
-    const d = toDate(s.createdAt);
-    return d ? d.toDateString() === today : false;
-  });
-
-  const todayRevenue = todaySales.reduce((s, x) => s + (x.total || 0), 0);
-  const todayProfit = todaySales.reduce((s, x) => s + (x.profit || 0), 0);
+  const todayRevenue = Number(salesData?.todayStats?.totalRevenue || 0);
+  const todayProfit = Number(salesData?.todayStats?.totalProfit || 0);
 
   const {
-    totalRevenue,
-    totalProfit,
-    totalDiscount,
-    count: totalSalesCount,
-  } = useMemo(() => {
-    return filteredSales.reduce(
-      (acc, s) => {
-        acc.totalRevenue += s.total || 0;
-        acc.totalProfit += s.profit || 0;
-        acc.totalDiscount += s.discount || 0;
-        acc.count += 1;
-        return acc;
-      },
-      { totalRevenue: 0, totalProfit: 0, totalDiscount: 0, count: 0 },
-    );
-  }, [filteredSales]);
+    totalRevenue = 0,
+    totalProfit = 0,
+    totalDiscount = 0,
+    count: totalSalesCount = 0,
+  } = salesData?.stats || {};
 
   const avgProfitMargin =
-    filteredSales.length > 0 ?
-      (
-        filteredSales.reduce((s, x) => s + (x.profitMargin || 0), 0) /
-        filteredSales.length
-      ).toFixed(1)
-    : '0';
+    totalRevenue > 0 ? ((totalProfit / totalRevenue) * 100).toFixed(1) : '0';
 
   // Best selling products
   const bestSellers = useMemo(() => {
@@ -153,7 +114,7 @@ export default function AdminHomePage() {
     {
       label: "Today's Revenue",
       value: `${currency}${todayRevenue.toLocaleString()}`,
-      icon: DollarSign,
+      icon: BadgeDollarSign,
       color: 'var(--accent-deep)',
     },
     {
@@ -171,41 +132,28 @@ export default function AdminHomePage() {
     {
       label: 'Total Profit',
       value: `${currency}${totalProfit.toLocaleString()}`,
-      icon: TrendingUp,
+      icon: DollarSign,
       color: '#8B5CF6',
     },
   ];
 
   const recentSales = filteredSales.slice(0, 5);
-  const isLoading = salesLoading || productsLoading;
-  const isFetching = salesFetching || productsFetching;
+  const isLoading = salesLoading;
+  const isFetching = salesFetching;
+
+  if (!canAccessPage(user, '/admin/home')) return null;
 
   return (
     <div>
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          marginBottom: 20,
-          flexWrap: 'wrap',
-          gap: 12,
-        }}>
+      <div className='flex items-center justify-between mb-4 flex-wrap gap-2'>
         <div>
-          <h1 style={{ marginBottom: 4 }}>Dashboard</h1>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>
+          <h1 className='mb-1'>Dashboard</h1>
+          <p className='text-xs text-muted'>
             Overview of your business performance
           </p>
         </div>
 
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            overflowX: 'auto',
-            scrollBehavior: 'smooth',
-          }}>
+        <div className='flex items-center overflow-x-auto gap-2'>
           <button
             onClick={handleRefresh}
             disabled={isFetching}
@@ -213,21 +161,19 @@ export default function AdminHomePage() {
             style={{
               height: 37,
               padding: '10px',
-              cursor:'pointer',
-              paddingInline:'18px',
+              cursor: 'pointer',
               display: 'flex',
-              border:'1px solid var(--accent-deep)',
-              borderRadius:'18px',
+              border: '1px solid var(--accent)',
+              borderRadius: '18px',
               gap: 6,
               alignItems: 'center',
-              backgroundColor:'var(--accent-light)',
-              color:'black',
+              backgroundColor: 'var(--bg-surface)',
+              color: 'var(--accent-deep)',
             }}>
             <RefreshCw
               size={16}
               className={isFetching ? 'spin' : ''}
             />
-            Refresh
           </button>
 
           {/* Branch filter */}
@@ -305,6 +251,7 @@ export default function AdminHomePage() {
                 </p>
               </div>
               <p
+                className='break-all'
                 style={{
                   fontSize: '1.75rem',
                   fontWeight: 800,
@@ -323,16 +270,15 @@ export default function AdminHomePage() {
         })}
       </div>
 
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: '1fr',
-          gap: 20,
-          marginBottom: 40,
-        }}>
+      <div className='grid gap-2 mb-5 grid_template_columns-1fr'>
         {/* Row 1: Best Sellers */}
         <div
-          style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 20 }}
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr',
+            gap: 15,
+            borderRadius: '25px',
+          }}
           className='form-grid-2'>
           {!isLoading && bestSellers.length > 0 && (
             <div
@@ -346,13 +292,13 @@ export default function AdminHomePage() {
                   gap: 8,
                 }}>
                 <Award
-                  size={18}
+                  size={25}
                   color='var(--warning)'
                 />{' '}
                 Best Selling Products
               </h3>
               <div
-                style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {bestSellers.map((item, index) => (
                   <div
                     key={item.name}
@@ -365,7 +311,7 @@ export default function AdminHomePage() {
                       style={{
                         display: 'flex',
                         alignItems: 'center',
-                        gap: 8,
+                        gap: 4,
                       }}>
                       <span
                         style={{
@@ -373,7 +319,7 @@ export default function AdminHomePage() {
                           color: 'var(--accent-deep)',
                           width: 20,
                         }}>
-                        #{index + 1}
+                        {index + 1}.
                       </span>
                       <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>
                         {item.name}
@@ -382,7 +328,7 @@ export default function AdminHomePage() {
                     <div
                       style={{
                         display: 'flex',
-                        gap: 16,
+                        gap: 15,
                         fontSize: '0.85rem',
                       }}>
                       <span style={{ color: 'var(--text-muted)' }}>
@@ -401,23 +347,21 @@ export default function AdminHomePage() {
         </div>
 
         {/* Row 2: Recent Sales & Business Summary */}
-        <div
-          style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 20 }}
-          className='form-grid-2'>
+        <div className='grid sm:grid-cols-2 gap-2'>
           {/* Recent Sales */}
           {!isLoading && recentSales.length > 0 && (
             <div
               className='glass'
-              style={{ padding: 20 }}>
+              style={{ padding: 15, borderRadius: '25px' }}>
               <h3
                 style={{
-                  marginBottom: 16,
+                  marginBottom: 10,
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 8,
+                  gap: 10,
                 }}>
-                <ShoppingBag
-                  size={18}
+                <ShoppingBasket
+                  size={25}
                   color='var(--accent-deep)'
                 />{' '}
                 Recent Sales
@@ -433,19 +377,19 @@ export default function AdminHomePage() {
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
-                      padding: '12px 0',
+                      padding: '8px 0',
                       borderBottom:
                         i < recentSales.length - 1 ?
                           '1px solid var(--border)'
                         : 'none',
                     }}>
                     <div>
-                      <p style={{ fontWeight: 600, fontSize: '0.875rem' }}>
+                      <p style={{ fontWeight: 600, fontSize: '0.85rem' }}>
                         {sale.items.map((it) => it.name).join(', ')}
                       </p>
                       <p
                         style={{
-                          fontSize: '0.75rem',
+                          fontSize: '0.7rem',
                           color: 'var(--text-muted)',
                         }}>
                         {sale.branchName} ·{' '}
@@ -478,9 +422,7 @@ export default function AdminHomePage() {
           )}
 
           {/* Business Summary */}
-          <div
-            className='glass'
-            style={{ padding: 20 }}>
+          <div className='glass h-fit rounded-xl p-4'>
             <h3
               style={{
                 marginBottom: 16,
@@ -489,7 +431,7 @@ export default function AdminHomePage() {
                 gap: 8,
               }}>
               <Package
-                size={18}
+                size={25}
                 color='var(--accent-deep)'
               />{' '}
               Business Summary
@@ -526,15 +468,6 @@ export default function AdminHomePage() {
           </div>
         </div>
       </div>
-
-      <style>{`
-        .spin {
-          animation: spinner 1s linear infinite;
-        }
-        @keyframes spinner { 
-          to { transform: rotate(360deg); } 
-        }
-      `}</style>
     </div>
   );
 }

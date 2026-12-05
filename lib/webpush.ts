@@ -3,17 +3,20 @@
  * Sends push notifications to subscribed devices.
  */
 import webpush from 'web-push';
+import {siteConfig} from './site-config';
 
 let initialized = false;
 
 function ensureInit() {
-  if (initialized) return;
+  if (initialized || !siteConfig.webPush) return;
   const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
   const privateKey = process.env.VAPID_PRIVATE_KEY;
   const subject = process.env.VAPID_SUBJECT || 'mailto:admin@app.com';
 
   if (!publicKey || !privateKey) {
-    console.warn('[WebPush] VAPID keys not configured. Push notifications disabled.');
+    console.warn(
+      '[WebPush] VAPID keys not configured. Push notifications disabled.',
+    );
     return;
   }
 
@@ -36,10 +39,10 @@ export interface PushPayload {
  */
 export async function sendPushNotification(
   subscription: webpush.PushSubscription,
-  payload: PushPayload
+  payload: PushPayload,
 ): Promise<boolean> {
   ensureInit();
-  if (!initialized) return false;
+  if (!initialized || !siteConfig.webPush) return false;
 
   try {
     await webpush.sendNotification(subscription, JSON.stringify(payload));
@@ -60,10 +63,10 @@ export async function sendPushNotification(
  */
 export async function broadcastPushNotification(
   subscriptions: Array<webpush.PushSubscription & { id?: string }>,
-  payload: PushPayload
+  payload: PushPayload,
 ): Promise<string[]> {
   ensureInit();
-  if (!initialized || !subscriptions.length) return [];
+  if (!initialized || !subscriptions.length || !siteConfig.webPush) return [];
 
   const staleIds: string[] = [];
 
@@ -73,7 +76,7 @@ export async function broadcastPushNotification(
       if (!ok && sub.id) {
         staleIds.push(sub.id);
       }
-    })
+    }),
   );
 
   return staleIds;

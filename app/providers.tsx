@@ -1,5 +1,6 @@
 'use client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AnimatePresence } from 'framer-motion';
 import { useState, type ReactNode } from 'react';
 import { Toaster } from 'react-hot-toast';
 
@@ -21,15 +22,15 @@ export default function Providers({ children }: { children: ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      {children}
+      <AnimatePresence mode='sync'>{children}</AnimatePresence>
       <Toaster
-        position="top-center"
+        position='top-center'
         toastOptions={{
           style: {
-            background: 'rgba(255,255,255,0.95)',
-            color: '#1F1F1F',
+            background: 'rgba(255,255,255,0.85)',
+            color: '#161616ff',
             border: '1px solid rgba(247,169,184,0.3)',
-            borderRadius: '14px',
+            borderRadius: '20px',
             fontFamily: 'Inter, sans-serif',
             fontSize: '0.9rem',
             backdropFilter: 'blur(12px)',
